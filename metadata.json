@@ -1,0 +1,6 @@
+{
+  "name": "sk music player",
+  "description": "Personal Navidrome music player with continuous smart autoplay, YouTube integration, and offline caching, based on NaviPK.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

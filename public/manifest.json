@@ -1,0 +1,17 @@
+{
+  "name": "sk music player",
+  "short_name": "SK Music",
+  "description": "Personal Navidrome music player with continuous smart autoplay, YouTube integration, and offline caching, based on NaviPK",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#121216",
+  "theme_color": "#121216",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
