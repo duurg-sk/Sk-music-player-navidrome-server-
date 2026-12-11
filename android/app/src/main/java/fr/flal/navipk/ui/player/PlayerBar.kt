@@ -3,10 +3,13 @@ package fr.flal.navipk.ui.player
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -16,14 +19,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import fr.flal.navipk.api.coverArtUrl
 import fr.flal.navipk.player.PlayerManager
 import fr.flal.navipk.player.PlayerState
+import fr.flal.navipk.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -49,25 +57,22 @@ fun MiniPlayer(
         }
     }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
             .offset { IntOffset(dragOffsetX.value.roundToInt(), 0) }
+            .clip(RoundedCornerShape(16.dp))
+            .background(CardDark.copy(alpha = 0.97f))
+            .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
             .pointerInput(song.id) {
-                var totalDrag = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = {
-                        totalDrag = 0f
-                    },
                     onDragEnd = {
                         coroutineScope.launch {
                             val currentOffset = dragOffsetX.value
                             if (currentOffset < -swipeThreshold) {
-                                // Swiped left -> skip to next track
                                 PlayerManager.next()
                             } else if (currentOffset > swipeThreshold) {
-                                // Swiped right -> return to previous track
                                 PlayerManager.previous()
                             }
                             dragOffsetX.animateTo(0f, spring())
@@ -80,41 +85,47 @@ fun MiniPlayer(
                     },
                     onHorizontalDrag = { change, dragAmount ->
                         change.consume()
-                        totalDrag += dragAmount
                         coroutineScope.launch {
                             dragOffsetX.snapTo((dragOffsetX.value + dragAmount).coerceIn(-240f, 240f))
                         }
                     }
                 )
             }
-            .clickable(onClick = {
+            .clickable {
                 if (abs(dragOffsetX.value) < 10f) {
                     onExpand()
                 }
-            })
+            }
     ) {
         Column {
-            LinearProgressIndicator(
-                progress = { progress.coerceIn(0f, 1f) },
+            // Gradient progress bar matching preview PlayerBar
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
+                    .height(3.dp)
+                    .background(Color.White.copy(alpha = 0.08f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(Brush.horizontalGradient(listOf(AccentBlue, AccentIndigo)))
+                )
+            }
 
             Row(
                 modifier = Modifier
-                    .height(61.dp)
-                    .padding(horizontal = 12.dp),
+                    .height(62.dp)
+                    .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AsyncImage(
-                    model = song.coverArtUrl(100),
+                    model = song.coverArtUrl(120),
                     contentDescription = null,
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(MaterialTheme.shapes.small),
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Color(0xFF1F1F2B)),
                     contentScale = ContentScale.Crop
                 )
 
@@ -125,14 +136,16 @@ fun MiniPlayer(
                 ) {
                     Text(
                         text = song.title,
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextPrimary,
                         maxLines = 1,
                         modifier = Modifier.basicMarquee()
                     )
                     Text(
-                        text = song.artist ?: "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = song.artist ?: "Unknown Artist",
+                        fontSize = 11.sp,
+                        color = TextSecondary,
                         maxLines = 1
                     )
                 }
@@ -141,16 +154,34 @@ fun MiniPlayer(
                     targetState = playerState.isPlaying,
                     label = "playPause"
                 ) { isPlaying ->
-                    IconButton(onClick = { PlayerManager.togglePlayPause() }) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(AccentBlueDark)
+                            .clickable { PlayerManager.togglePlayPause() },
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Lecture"
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
 
-                IconButton(onClick = { PlayerManager.next() }) {
-                    Icon(Icons.Default.SkipNext, contentDescription = "Suivant")
+                Spacer(modifier = Modifier.width(4.dp))
+
+                IconButton(
+                    onClick = { PlayerManager.next() },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        Icons.Default.SkipNext,
+                        contentDescription = "Next",
+                        tint = TextSecondary
+                    )
                 }
             }
         }

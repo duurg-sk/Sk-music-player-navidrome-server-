@@ -1,191 +1,710 @@
 package fr.flal.navipk.ui.library
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.DiscFull
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Radio
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import fr.flal.navipk.api.Album
+import fr.flal.navipk.api.Song
 import fr.flal.navipk.api.SubsonicClient
+import fr.flal.navipk.api.coverArtUrl
 import fr.flal.navipk.player.PlayerManager
+import fr.flal.navipk.player.RadioManager
+import fr.flal.navipk.ui.theme.*
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     onAlbumClick: (String) -> Unit,
     onArtistsClick: () -> Unit = {},
-    onLogout: () -> Unit = {}
+    onSongsClick: () -> Unit = {},
+    onAlbumsClick: () -> Unit = {},
+    onYearsClick: () -> Unit = {},
+    onSearchClick: () -> Unit = {},
+    onPlaySong: (Song, List<Song>) -> Unit = { song, queue -> PlayerManager.playSong(song, queue) }
 ) {
-    var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
+    var recentAlbums by remember { mutableStateOf<List<Album>>(emptyList()) }
+    var frequentAlbums by remember { mutableStateOf<List<Album>>(emptyList()) }
+    var topSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var isShuffling by remember { mutableStateOf(false) }
     var isLoadingMore by remember { mutableStateOf(false) }
     var hasMore by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val gridState = rememberLazyGridState()
-    val pageSize = 50
+    val pageSize = 40
+
+    fun loadHome() {
+        scope.launch {
+            isLoading = true
+            errorMessage = null
+            try {
+                coroutineScope {
+                    val newestDeferred = async {
+                        SubsonicClient.getApi().getAlbumList2(type = "newest", size = pageSize, offset = 0)
+                    }
+                    val frequentDeferred = async {
+                        runCatching {
+                            SubsonicClient.getApi().getAlbumList2(type = "frequent", size = 10, offset = 0)
+                        }.getOrNull()
+                    }
+                    val randomDeferred = async {
+                        runCatching {
+                            SubsonicClient.getApi().getRandomSongs(size = 10)
+                        }.getOrNull()
+                    }
+
+                    val newest = newestDeferred.await().subsonicResponse.albumList2?.album ?: emptyList()
+                    recentAlbums = newest
+                    hasMore = newest.size >= pageSize
+
+                    val freq = frequentDeferred.await()?.subsonicResponse?.albumList2?.album ?: emptyList()
+                    frequentAlbums = if (freq.isNotEmpty()) freq else newest.take(6)
+
+                    topSongs = randomDeferred.await()?.subsonicResponse?.randomSongs?.song ?: emptyList()
+                }
+            } catch (e: Exception) {
+                errorMessage = e.localizedMessage ?: "Failed to load library"
+            } finally {
+                isLoading = false
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
-        try {
-            val response = SubsonicClient.getApi().getAlbumList2(size = pageSize, offset = 0)
-            val loaded = response.subsonicResponse.albumList2?.album ?: emptyList()
-            albums = loaded
-            hasMore = loaded.size >= pageSize
-        } catch (e: Exception) {
-            errorMessage = e.localizedMessage
-        } finally {
-            isLoading = false
-        }
+        loadHome()
     }
 
     val shouldLoadMore by remember {
         derivedStateOf {
             val lastVisibleIndex = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            hasMore && !isLoadingMore && lastVisibleIndex >= albums.size - 6
+            val totalItems = gridState.layoutInfo.totalItemsCount
+            hasMore && !isLoadingMore && !isLoading && totalItems > 0 && lastVisibleIndex >= totalItems - 6
         }
     }
 
     LaunchedEffect(shouldLoadMore) {
-        if (shouldLoadMore && albums.isNotEmpty()) {
+        if (shouldLoadMore && recentAlbums.isNotEmpty()) {
             isLoadingMore = true
             try {
-                val response = SubsonicClient.getApi().getAlbumList2(size = pageSize, offset = albums.size)
+                val response = SubsonicClient.getApi().getAlbumList2(
+                    type = "newest",
+                    size = pageSize,
+                    offset = recentAlbums.size
+                )
                 val loaded = response.subsonicResponse.albumList2?.album ?: emptyList()
-                albums = albums + loaded
+                recentAlbums = recentAlbums + loaded
                 hasMore = loaded.size >= pageSize
-            } catch (_: Exception) {}
-            isLoadingMore = false
+            } catch (_: Exception) {
+            } finally {
+                isLoadingMore = false
+            }
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("sk music player") },
-                actions = {
-                    IconButton(onClick = onLogout) {
-                        Icon(Icons.Default.Logout, contentDescription = "Sign Out")
-                    }
+    fun startDecadeMix(decadeStart: Int) {
+        scope.launch {
+            try {
+                val res = SubsonicClient.getApi().getRandomSongs(200)
+                val all = res.subsonicResponse.randomSongs?.song ?: emptyList()
+                val era = all.filter { it.year != null && it.year in decadeStart until (decadeStart + 10) }
+                val mix = if (era.isNotEmpty()) era.shuffled() else all.shuffled()
+                if (mix.isNotEmpty()) {
+                    PlayerManager.playSong(mix.first(), mix)
                 }
-            )
+            } catch (_: Exception) {}
         }
-    ) { padding ->
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NearBlack)
+    ) {
         when {
             isLoading -> {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    contentAlignment = Alignment.Center
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(color = AccentBlue)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Loading albums from Navidrome...", fontSize = 12.sp, color = TextSecondary)
                 }
             }
+
             errorMessage != null -> {
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Erreur : $errorMessage")
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(onClick = {
-                            isLoading = true
-                            errorMessage = null
-                            scope.launch {
-                                try {
-                                    val response = SubsonicClient.getApi().getAlbumList2(size = pageSize, offset = 0)
-                                    val loaded = response.subsonicResponse.albumList2?.album ?: emptyList()
-                                    albums = loaded
-                                    hasMore = loaded.size >= pageSize
-                                } catch (e: Exception) {
-                                    errorMessage = e.localizedMessage
-                                } finally {
-                                    isLoading = false
-                                }
-                            }
-                        }) {
-                            Text("Réessayer")
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(AccentRose.copy(alpha = 0.1f))
+                            .border(1.dp, AccentRose.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                            .padding(24.dp)
+                    ) {
+                        Text(errorMessage ?: "Connection error", color = Color(0xFFFDA4AF), fontSize = 13.sp)
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Button(
+                            onClick = { loadHome() },
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentRose),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Retry", color = Color.White, fontSize = 12.sp)
                         }
                     }
                 }
             }
+
             else -> {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(8.dp),
                     state = gridState,
-                    modifier = Modifier.fillMaxSize().padding(padding)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    // Header chips
+                    // 1. Search Launcher Card (matches HomeScreen.tsx)
                     item(span = { GridItemSpan(2) }) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(SurfaceVariantDark)
+                                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
+                                .clickable(onClick = onSearchClick)
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            AssistChip(
-                                onClick = onArtistsClick,
-                                label = { Text("Artistes") },
-                                leadingIcon = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AccentBlue.copy(alpha = 0.15f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     Icon(
-                                        Icons.Default.Person,
+                                        imageVector = Icons.Default.Search,
                                         contentDescription = null,
+                                        tint = AccentBlue,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
-                            )
-                            AssistChip(
-                                onClick = {
-                                    scope.launch {
-                                        try {
-                                            val response = SubsonicClient.getApi().getRandomSongs(50)
-                                            val songs = response.subsonicResponse.randomSongs?.song ?: emptyList()
-                                            PlayerManager.shufflePlay(songs)
-                                        } catch (_: Exception) {}
-                                    }
-                                },
-                                label = { Text("Aléatoire") },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Default.Shuffle,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Search songs, artists, albums...",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Explore Navidrome library & YouTube Music",
+                                        fontSize = 11.sp,
+                                        color = TextSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(AccentEmerald.copy(alpha = 0.15f))
+                                    .border(1.dp, AccentEmerald.copy(alpha = 0.3f), RoundedCornerShape(50))
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "SEARCH",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF6EE7B7)
+                                )
+                            }
                         }
                     }
 
-                    items(albums, key = { it.id }) { album ->
+                    // 2. Quick Actions Pill Row
+                    item(span = { GridItemSpan(2) }) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Shuffle All Library gradient pill
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        Brush.horizontalGradient(listOf(AccentBlueDark, AccentIndigo))
+                                    )
+                                    .clickable(enabled = !isShuffling) {
+                                        isShuffling = true
+                                        scope.launch {
+                                            try {
+                                                val res = SubsonicClient.getApi().getRandomSongs(50)
+                                                val songs = res.subsonicResponse.randomSongs?.song ?: emptyList()
+                                                PlayerManager.shufflePlay(songs)
+                                            } catch (_: Exception) {
+                                            } finally {
+                                                isShuffling = false
+                                            }
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 9.dp)
+                            ) {
+                                if (isShuffling) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(14.dp),
+                                        color = Color.White,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Default.Shuffle,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(7.dp))
+                                Text(
+                                    text = "Shuffle All Library",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+
+                            QuickNavPill("Browse Artists", Icons.Default.People, AccentBlue, onArtistsClick)
+                            QuickNavPill("All Songs", Icons.Default.MusicNote, AccentIndigo, onSongsClick)
+                            QuickNavPill("Albums", Icons.Default.DiscFull, AccentPurpleLight, onAlbumsClick)
+                            QuickNavPill("Years", Icons.Default.CalendarMonth, AccentAmber, onYearsClick)
+                        }
+                    }
+
+                    // 3. Instant Library Mixes Card
+                    item(span = { GridItemSpan(2) }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(
+                                    Brush.linearGradient(listOf(MixCardStart, MixCardEnd))
+                                )
+                                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(22.dp))
+                                .padding(16.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AccentPurpleLight.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = AccentPurpleLight,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "Instant Library Mixes",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = "Auto-curated continuous mixes from your music",
+                                        fontSize = 11.sp,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                MixTile(
+                                    title = "Track Radio Mix",
+                                    subtitle = topSongs.firstOrNull()?.let { "Based on ${it.title}" } ?: "Dynamic radio",
+                                    icon = Icons.Default.Radio,
+                                    accent = AccentPurpleLight,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        topSongs.firstOrNull()?.let { RadioManager.startRadio(it) }
+                                    }
+                                )
+                                MixTile(
+                                    title = "Artist Spotlight Mix",
+                                    subtitle = topSongs.firstOrNull()?.artist ?: "Top artists mix",
+                                    icon = Icons.Default.People,
+                                    accent = AccentIndigo,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        scope.launch {
+                                            val artist = topSongs.firstOrNull()?.artist
+                                            if (!artist.isNullOrBlank()) {
+                                                val res = runCatching {
+                                                    SubsonicClient.getApi().search3(query = artist, artistCount = 1, albumCount = 0, songCount = 30)
+                                                }.getOrNull()
+                                                val songs = res?.subsonicResponse?.searchResult3?.song ?: emptyList()
+                                                if (songs.isNotEmpty()) {
+                                                    PlayerManager.shufflePlay(songs)
+                                                    return@launch
+                                                }
+                                            }
+                                            if (topSongs.isNotEmpty()) PlayerManager.shufflePlay(topSongs)
+                                        }
+                                    }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                MixTile(
+                                    title = "2020s Decade Mix",
+                                    subtitle = "Recent era releases",
+                                    icon = Icons.Default.CalendarMonth,
+                                    accent = AccentBlue,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { startDecadeMix(2020) }
+                                )
+                                MixTile(
+                                    title = "2010s Decade Mix",
+                                    subtitle = "Classic 2010s hits",
+                                    icon = Icons.Default.CalendarMonth,
+                                    accent = AccentEmerald,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { startDecadeMix(2010) }
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. Featured / Quick Pick Songs Section
+                    if (topSongs.isNotEmpty()) {
+                        item(span = { GridItemSpan(2) }) {
+                            Column {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(AccentAmber.copy(alpha = 0.15f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.LocalFireDepartment,
+                                                contentDescription = null,
+                                                tint = AccentAmber,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                text = "Quick Picks",
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TextPrimary
+                                            )
+                                            Text(
+                                                text = "Fresh tracks from your library",
+                                                fontSize = 11.sp,
+                                                color = TextSecondary
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(AccentAmber.copy(alpha = 0.15f))
+                                            .border(1.dp, AccentAmber.copy(alpha = 0.3f), RoundedCornerShape(50))
+                                            .clickable { onPlaySong(topSongs.first(), topSongs) }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PlayArrow,
+                                            contentDescription = null,
+                                            tint = Color(0xFFFCD34D),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Play All",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFFFCD34D)
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color(0xFF12121A))
+                                        .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+                                        .padding(6.dp)
+                                ) {
+                                    topSongs.take(6).forEachIndexed { idx, song ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .clickable { onPlaySong(song, topSongs) }
+                                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "${idx + 1}",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TextSecondary,
+                                                modifier = Modifier.width(22.dp)
+                                            )
+                                            AsyncImage(
+                                                model = song.coverArtUrl(100),
+                                                contentDescription = null,
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(Color(0xFF1F1F2B)),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = song.title,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = listOfNotNull(song.artist, song.album)
+                                                        .joinToString(" • ")
+                                                        .ifBlank { "Unknown Artist" },
+                                                    fontSize = 11.sp,
+                                                    color = TextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            IconButton(
+                                                onClick = { RadioManager.startRadio(song) },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Radio,
+                                                    contentDescription = "Start radio",
+                                                    tint = TextSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 5. Most Played Albums Horizontal Shelf
+                    if (frequentAlbums.isNotEmpty()) {
+                        item(span = { GridItemSpan(2) }) {
+                            Column {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(AccentIndigo.copy(alpha = 0.15f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.TrendingUp,
+                                                contentDescription = null,
+                                                tint = AccentIndigo,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column {
+                                            Text(
+                                                text = "Most Played Albums",
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TextPrimary
+                                            )
+                                            Text(
+                                                text = "Your most frequently spun albums",
+                                                fontSize = 11.sp,
+                                                color = TextSecondary
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${frequentAlbums.size} albums",
+                                        fontSize = 11.sp,
+                                        color = TextSecondary
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    frequentAlbums.forEach { album ->
+                                        AlbumCard(
+                                            album = album,
+                                            onClick = { onAlbumClick(album.id) },
+                                            modifier = Modifier.width(146.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 6. Recent Albums Header
+                    item(span = { GridItemSpan(2) }) {
+                        Column(modifier = Modifier.padding(top = 6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Recent Albums",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = "Newly added to your Navidrome music library",
+                                        fontSize = 11.sp,
+                                        color = TextSecondary
+                                    )
+                                }
+                                Text(
+                                    text = "${recentAlbums.size} albums",
+                                    fontSize = 11.sp,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                    }
+
+                    items(recentAlbums, key = { it.id }) { album ->
                         AlbumCard(
                             album = album,
                             onClick = { onAlbumClick(album.id) },
                             modifier = Modifier.animateItem()
                         )
                     }
+
                     if (isLoadingMore) {
-                        item {
+                        item(span = { GridItemSpan(2) }) {
                             Box(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    color = AccentBlue
+                                )
                             }
                         }
                     }
@@ -196,40 +715,136 @@ fun LibraryScreen(
 }
 
 @Composable
-fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier
-            .padding(8.dp)
-            .fillMaxWidth()
+private fun QuickNavPill(
+    label: String,
+    icon: ImageVector,
+    iconTint: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(1.dp, SkCardBorderStrong, RoundedCornerShape(50))
             .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp)
     ) {
-        Column {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(15.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(0xFFE5E5E5),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun MixTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(accent.copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = title,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = subtitle,
+            fontSize = 10.sp,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF14141C))
+            .border(1.dp, SkCardBorder, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF1E1E28))
+        ) {
             AsyncImage(
-                model = album.coverArt?.let { SubsonicClient.getCoverArtUrl(it) },
+                model = album.coverArt?.let { SubsonicClient.getCoverArtUrl(it, 300) },
                 contentDescription = album.name,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(MaterialTheme.shapes.medium),
+                modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
-            Column(modifier = Modifier.padding(8.dp)) {
-                Text(
-                    text = album.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                album.artist?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = album.name,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = album.artist ?: "Unknown Artist",
+            fontSize = 11.sp,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (album.year != null && album.year > 0) {
+            Text(
+                text = "${album.year}",
+                fontSize = 10.sp,
+                color = TextMuted,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
     }
 }

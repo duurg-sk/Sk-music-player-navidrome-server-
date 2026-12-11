@@ -4,39 +4,24 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -46,20 +31,20 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import fr.flal.navipk.api.SubsonicClient
-import fr.flal.navipk.api.coverArtUrl
 import fr.flal.navipk.api.youtube.YoutubeClient
 import fr.flal.navipk.data.CacheManager
 import fr.flal.navipk.data.PreferencesManager
-import fr.flal.navipk.data.YouTubeLibraryManager
 import fr.flal.navipk.data.UpdateManager
+import fr.flal.navipk.data.YouTubeLibraryManager
 import fr.flal.navipk.player.PlayerManager
+import fr.flal.navipk.ui.components.SkTopBar
 import fr.flal.navipk.ui.library.*
 import fr.flal.navipk.ui.login.LoginScreen
 import fr.flal.navipk.ui.player.FullPlayerSheet
 import fr.flal.navipk.ui.player.MiniPlayer
 import fr.flal.navipk.ui.search.SearchScreen
-import fr.flal.navipk.ui.theme.NaviPKTheme
-import fr.flal.navipk.ui.theme.rememberDominantColor
+import fr.flal.navipk.ui.settings.SettingsScreen
+import fr.flal.navipk.ui.theme.*
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -103,9 +88,9 @@ private data class NavTab(
 )
 
 private val navTabs = listOf(
-    NavTab("library", "Accueil", Icons.Default.Home),
-    NavTab("search", "Recherche", Icons.Default.Search),
-    NavTab("favorites", "Favoris", Icons.Default.Favorite),
+    NavTab("library", "Home", Icons.Default.Home),
+    NavTab("search", "Search", Icons.Default.Search),
+    NavTab("favorites", "Favorites", Icons.Default.Favorite),
     NavTab("playlists", "Playlists", Icons.Default.QueueMusic),
     NavTab("downloads", "Downloads", Icons.Default.Download)
 )
@@ -119,19 +104,11 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
     val currentRoute = navBackStackEntry?.destination?.route
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
 
-    // Update state
     val updateState by UpdateManager.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Dynamic color from current song's cover art
-    val coverArtUrl = remember(playerState.currentSong) {
-        playerState.currentSong?.coverArtUrl(128)
-    }
-    val dominantColor = rememberDominantColor(coverArtUrl)
-
-    NaviPKTheme(seedColor = dominantColor) {
-        // Update dialog
+    NaviPKTheme {
         val release = updateState.release
         if (release != null && release.tagName != preferencesManager.getDismissedVersion()) {
             UpdateDialog(
@@ -149,22 +126,73 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
         }
         val isLoggedIn = currentRoute != null && currentRoute != "login"
 
+        val topBarTitle = when (currentRoute) {
+            "library" -> "sk music player"
+            "songs" -> "All Songs"
+            "artists" -> "All Artists"
+            "albums" -> "All Albums"
+            "years" -> "Songs by Year"
+            "favorites" -> "Favorites"
+            "playlists" -> "Playlists"
+            "downloads" -> "Downloads & Cache"
+            "settings" -> "Settings"
+            else -> null
+        }
+
         Scaffold(
+            containerColor = NearBlack,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            topBar = {
+                if (isLoggedIn && topBarTitle != null) {
+                    SkTopBar(
+                        title = topBarTitle,
+                        showBack = currentRoute == "settings",
+                        onBack = if (currentRoute == "settings") {
+                            { navController.popBackStack() }
+                        } else null,
+                        onOpenSearch = if (currentRoute != "search") {
+                            {
+                                navController.navigate("search") {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
+                        } else null,
+                        onOpenSettings = if (currentRoute != "settings") {
+                            {
+                                navController.navigate("settings") {
+                                    launchSingleTop = true
+                                }
+                            }
+                        } else null
+                    )
+                }
+            },
             bottomBar = {
                 if (isLoggedIn) {
-                    Column {
+                    Column(
+                        modifier = Modifier.background(Color.Transparent)
+                    ) {
                         if (playerState.currentSong != null) {
                             MiniPlayer(
                                 playerState = playerState,
                                 onExpand = { showFullPlayer = true }
                             )
                         }
-                        NavigationBar {
-                            val tabRoutes = navTabs.map { it.route }
+                        HorizontalDivider(color = SkCardBorder, thickness = 1.dp)
+                        NavigationBar(
+                            containerColor = SkNavBg,
+                            tonalElevation = 0.dp
+                        ) {
                             navTabs.forEach { tab ->
                                 val selected = currentRoute == tab.route ||
-                                    (tab.route == "library" && currentRoute in listOf("album/{albumId}", "artists", "artist/{artistId}")) ||
+                                    (tab.route == "library" && currentRoute in listOf(
+                                        "album/{albumId}", "artists", "artist/{artistId}",
+                                        "songs", "albums", "years"
+                                    )) ||
                                     (tab.route == "playlists" && currentRoute in listOf("playlist/{playlistId}"))
                                 NavigationBarItem(
                                     selected = selected,
@@ -177,8 +205,28 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                                             restoreState = true
                                         }
                                     },
-                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                    label = { Text(tab.label) }
+                                    icon = {
+                                        Icon(
+                                            tab.icon,
+                                            contentDescription = tab.label,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            tab.label,
+                                            fontSize = 10.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1
+                                        )
+                                    },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = AccentBlue,
+                                        selectedTextColor = AccentBlue,
+                                        indicatorColor = AccentBlue.copy(alpha = 0.14f),
+                                        unselectedIconColor = TextSecondary,
+                                        unselectedTextColor = TextSecondary
+                                    )
                                 )
                             }
                         }
@@ -191,11 +239,12 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                 startDestination = startDestination,
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(NearBlack)
                     .padding(padding)
             ) {
                 composable("login") {
                     LoginScreen(
-                        initialServerUrl = preferencesManager.getServerUrl().ifBlank { "https://" },
+                        initialServerUrl = preferencesManager.getServerUrl().ifBlank { PreferencesManager.DEFAULT_SERVER_URL },
                         initialUsername = preferencesManager.getUsername(),
                         onLoginSuccess = { serverUrl, username, password ->
                             preferencesManager.save(serverUrl, username, password)
@@ -214,11 +263,60 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onArtistsClick = {
                             navController.navigate("artists")
                         },
-                        onLogout = {
-                            preferencesManager.clear()
-                            navController.navigate("login") {
-                                popUpTo("library") { inclusive = true }
+                        onSongsClick = {
+                            navController.navigate("songs")
+                        },
+                        onAlbumsClick = {
+                            navController.navigate("albums")
+                        },
+                        onYearsClick = {
+                            navController.navigate("years")
+                        },
+                        onSearchClick = {
+                            navController.navigate("search") {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
                             }
+                        },
+                        onPlaySong = { song, queue ->
+                            PlayerManager.playSong(song, queue)
+                            showFullPlayer = true
+                        }
+                    )
+                }
+
+                composable("songs") {
+                    SongsScreen(
+                        onNavigateToArtists = { navController.navigate("artists") { launchSingleTop = true } },
+                        onNavigateToAlbums = { navController.navigate("albums") { launchSingleTop = true } },
+                        onNavigateToYears = { navController.navigate("years") { launchSingleTop = true } },
+                        onPlaySong = { song, queue ->
+                            PlayerManager.playSong(song, queue)
+                            showFullPlayer = true
+                        }
+                    )
+                }
+
+                composable("albums") {
+                    AlbumsScreen(
+                        onAlbumClick = { albumId -> navController.navigate("album/$albumId") },
+                        onNavigateToSongs = { navController.navigate("songs") { launchSingleTop = true } },
+                        onNavigateToArtists = { navController.navigate("artists") { launchSingleTop = true } },
+                        onNavigateToYears = { navController.navigate("years") { launchSingleTop = true } }
+                    )
+                }
+
+                composable("years") {
+                    YearsScreen(
+                        onNavigateToSongs = { navController.navigate("songs") { launchSingleTop = true } },
+                        onNavigateToArtists = { navController.navigate("artists") { launchSingleTop = true } },
+                        onNavigateToAlbums = { navController.navigate("albums") { launchSingleTop = true } },
+                        onPlaySong = { song, queue ->
+                            PlayerManager.playSong(song, queue)
+                            showFullPlayer = true
                         }
                     )
                 }
@@ -243,7 +341,10 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onBack = { navController.popBackStack() },
                         onArtistClick = { artistId ->
                             navController.navigate("artist/$artistId")
-                        }
+                        },
+                        onNavigateToSongs = { navController.navigate("songs") { launchSingleTop = true } },
+                        onNavigateToAlbums = { navController.navigate("albums") { launchSingleTop = true } },
+                        onNavigateToYears = { navController.navigate("years") { launchSingleTop = true } }
                     )
                 }
 
@@ -323,10 +424,21 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         preferencesManager = preferencesManager
                     )
                 }
+
+                composable("settings") {
+                    SettingsScreen(
+                        preferencesManager = preferencesManager,
+                        onLogout = {
+                            preferencesManager.clear()
+                            navController.navigate("login") {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
             }
         }
 
-        // Full player overlay
         if (showFullPlayer) {
             FullPlayerSheet(
                 playerState = playerState,
@@ -347,34 +459,36 @@ private fun UpdateDialog(
     onIgnore: () -> Unit
 ) {
     AlertDialog(
+        containerColor = CardDark,
         onDismissRequest = { if (!isDownloading) onLater() },
-        title = { Text("Mise à jour disponible") },
+        title = { Text("Update Available", color = TextPrimary) },
         text = {
             Column {
-                Text("Version : $releaseName")
+                Text("Version: $releaseName", color = TextSecondary)
                 if (releaseNotes.isNotBlank()) {
                     Spacer(Modifier.height(8.dp))
-                    Text(releaseNotes)
+                    Text(releaseNotes, color = TextSecondary)
                 }
                 if (isDownloading) {
                     Spacer(Modifier.height(16.dp))
                     LinearProgressIndicator(
                         progress = { downloadProgress },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        color = AccentBlue
                     )
                 }
             }
         },
         confirmButton = {
             if (!isDownloading) {
-                TextButton(onClick = onUpdate) { Text("Mettre à jour") }
+                TextButton(onClick = onUpdate) { Text("Update", color = AccentBlue) }
             }
         },
         dismissButton = {
             if (!isDownloading) {
-                Column {
-                    TextButton(onClick = onLater) { Text("Plus tard") }
-                    TextButton(onClick = onIgnore) { Text("Ignorer cette version") }
+                Row {
+                    TextButton(onClick = onIgnore) { Text("Ignore version", color = TextSecondary) }
+                    TextButton(onClick = onLater) { Text("Later", color = TextSecondary) }
                 }
             }
         }

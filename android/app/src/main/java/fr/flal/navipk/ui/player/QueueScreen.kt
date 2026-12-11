@@ -20,9 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.flal.navipk.player.PlayerManager
 import fr.flal.navipk.player.PlayerState
-import fr.flal.navipk.ui.theme.OnPlayerPrimary
-import fr.flal.navipk.ui.theme.OnPlayerSecondary
-import fr.flal.navipk.ui.theme.OnPlayerTertiary
+import fr.flal.navipk.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,10 +32,10 @@ fun QueueScreen(
     val queue = playerState.queue
     val currentIndex = playerState.currentIndex
 
-    val containerColor = if (isOverlay) Color.Transparent else MaterialTheme.colorScheme.surface
-    val contentColor = if (isOverlay) OnPlayerPrimary else MaterialTheme.colorScheme.onSurface
-    val secondaryColor = if (isOverlay) OnPlayerSecondary else MaterialTheme.colorScheme.onSurfaceVariant
-    val primaryColor = if (isOverlay) OnPlayerPrimary else MaterialTheme.colorScheme.primary
+    val containerColor = if (isOverlay) Color.Transparent else NearBlack
+    val contentColor = if (isOverlay) OnPlayerPrimary else TextPrimary
+    val secondaryColor = if (isOverlay) OnPlayerSecondary else TextSecondary
+    val primaryColor = AccentBlue
 
     Scaffold(
         containerColor = containerColor,
@@ -70,8 +68,8 @@ fun QueueScreen(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            selectedContainerColor = AccentPurple,
+                            selectedLabelColor = Color.White
                         )
                     )
                 }
@@ -80,18 +78,22 @@ fun QueueScreen(
     ) { padding ->
         if (queue.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    "File d'attente vide",
+                    "Queue is empty",
                     style = MaterialTheme.typography.bodyLarge,
                     color = secondaryColor
                 )
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
             ) {
                 itemsIndexed(queue) { index, song ->
                     val isCurrent = index == currentIndex
@@ -113,7 +115,7 @@ fun QueueScreen(
                         },
                         supportingContent = {
                             Text(
-                                text = song.artist ?: "",
+                                text = song.artist ?: "Unknown Artist",
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -122,7 +124,7 @@ fun QueueScreen(
                             if (isCurrent) {
                                 Icon(
                                     Icons.Default.MusicNote,
-                                    contentDescription = "En cours"
+                                    contentDescription = "Now playing"
                                 )
                             } else {
                                 Text(
@@ -141,8 +143,8 @@ fun QueueScreen(
                                     ) {
                                         Icon(
                                             Icons.Default.KeyboardArrowUp,
-                                            contentDescription = "Monter",
-                                            modifier = Modifier.size(28.dp),
+                                            contentDescription = "Move up",
+                                            modifier = Modifier.size(24.dp),
                                             tint = secondaryColor
                                         )
                                     }
@@ -156,8 +158,8 @@ fun QueueScreen(
                                     ) {
                                         Icon(
                                             Icons.Default.KeyboardArrowDown,
-                                            contentDescription = "Descendre",
-                                            modifier = Modifier.size(28.dp),
+                                            contentDescription = "Move down",
+                                            modifier = Modifier.size(24.dp),
                                             tint = secondaryColor
                                         )
                                     }
@@ -171,7 +173,7 @@ fun QueueScreen(
                                     ) {
                                         Icon(
                                             Icons.Default.Close,
-                                            contentDescription = "Retirer",
+                                            contentDescription = "Remove",
                                             modifier = Modifier.size(20.dp),
                                             tint = secondaryColor
                                         )

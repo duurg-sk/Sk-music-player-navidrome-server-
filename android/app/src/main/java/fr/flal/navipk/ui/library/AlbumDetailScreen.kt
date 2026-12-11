@@ -1,20 +1,20 @@
 package fr.flal.navipk.ui.library
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
@@ -26,11 +26,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import fr.flal.navipk.api.AlbumWithSongs
-import fr.flal.navipk.api.Playlist
 import fr.flal.navipk.api.Song
 import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.api.coverArtUrl
@@ -38,12 +39,12 @@ import fr.flal.navipk.api.isYoutube
 import fr.flal.navipk.data.CacheManager
 import fr.flal.navipk.data.DownloadState
 import fr.flal.navipk.data.YouTubeLibraryManager
-import fr.flal.navipk.data.YouTubePlaylist
 import fr.flal.navipk.player.PlayerManager
 import fr.flal.navipk.player.RadioManager
+import fr.flal.navipk.ui.components.SkTopBar
+import fr.flal.navipk.ui.theme.*
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AlbumDetailScreen(
     albumId: String,
@@ -65,37 +66,32 @@ fun AlbumDetailScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(album?.name ?: "Album") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
-                    }
-                }
-            )
-        }
-    ) { padding ->
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NearBlack)
+    ) {
+        SkTopBar(
+            title = album?.name ?: "Album",
+            showBack = true,
+            onBack = onBack
+        )
+
         if (isLoading) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = AccentBlue)
             }
         } else {
             album?.let { alb ->
                 val songs = alb.song ?: emptyList()
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding)
+                    modifier = Modifier.fillMaxSize()
                 ) {
-                    // Large header with album art and gradient
                     item {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(280.dp)
+                                .height(260.dp)
                         ) {
                             AsyncImage(
                                 model = alb.coverArt?.let { SubsonicClient.getCoverArtUrl(it, 500) },
@@ -103,21 +99,16 @@ fun AlbumDetailScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Crop
                             )
-                            // Gradient overlay at bottom
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
                                         Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                MaterialTheme.colorScheme.surface
-                                            ),
-                                            startY = 150f
+                                            colors = listOf(Color.Transparent, NearBlack),
+                                            startY = 120f
                                         )
                                     )
                             )
-                            // Album info at bottom
                             Column(
                                 modifier = Modifier
                                     .align(Alignment.BottomStart)
@@ -125,74 +116,86 @@ fun AlbumDetailScreen(
                             ) {
                                 Text(
                                     alb.name,
-                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = Color.White
                                 )
                                 alb.artist?.let {
                                     Text(
                                         it,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = Color.White.copy(alpha = 0.8f)
+                                        fontSize = 15.sp,
+                                        color = Color.White.copy(alpha = 0.85f)
                                     )
                                 }
                                 Text(
-                                    "${songs.size} morceaux",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.6f)
+                                    "${songs.size} tracks",
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.65f)
                                 )
                             }
                         }
                     }
 
-                    // Action buttons
                     item {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(
-                            onClick = {
-                                if (songs.isNotEmpty()) {
-                                    onPlaySong(songs.first(), songs)
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        if (songs.isNotEmpty()) {
+                                            onPlaySong(songs.first(), songs)
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlueDark),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Play All")
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Tout lire")
-                        }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (songs.isNotEmpty()) {
+                                            PlayerManager.shufflePlay(songs)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp), tint = TextPrimary)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Shuffle", color = TextPrimary)
+                                }
+                            }
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                if (songs.isNotEmpty()) {
-                                    PlayerManager.shufflePlay(songs)
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                        ) {
-                            Icon(Icons.Default.Shuffle, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Lecture aléatoire")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val allCached = songs.isNotEmpty() && songs.all { it.id in cachedIds }
+                            OutlinedButton(
+                                onClick = {
+                                    if (songs.isNotEmpty()) {
+                                        scope.launch { CacheManager.downloadSongs(songs) }
+                                    }
+                                },
+                                enabled = !allCached,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    if (allCached) Icons.Default.CloudDone else Icons.Default.Download,
+                                    contentDescription = null,
+                                    tint = if (allCached) AccentEmerald else TextPrimary
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    if (allCached) "Downloaded" else "Download Album",
+                                    color = if (allCached) AccentEmerald else TextPrimary
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        val allCached = songs.isNotEmpty() && songs.all { it.id in cachedIds }
-                        OutlinedButton(
-                            onClick = {
-                                if (songs.isNotEmpty()) {
-                                    scope.launch { CacheManager.downloadSongs(songs) }
-                                }
-                            },
-                            enabled = !allCached,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                        ) {
-                            Icon(
-                                if (allCached) Icons.Default.CloudDone else Icons.Default.Download,
-                                contentDescription = null
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (allCached) "Téléchargé" else "Télécharger")
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        HorizontalDivider()
+                        HorizontalDivider(color = SkCardBorder)
                     }
 
                     itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
@@ -223,7 +226,6 @@ fun SongItem(
     val isYt = song.isYoutube
     val ytFavIds by YouTubeLibraryManager.favoriteSongIds.collectAsState()
     var isFavorite by remember { mutableStateOf(if (isYt) song.id in ytFavIds else initialIsFavorite) }
-    // Keep in sync with reactive state for YouTube
     if (isYt) {
         isFavorite = song.id in ytFavIds
     }
@@ -236,16 +238,24 @@ fun SongItem(
     val dlState = downloadStates[song.id]
 
     ListItem(
+        colors = ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+            headlineColor = TextPrimary,
+            supportingColor = TextSecondary,
+            trailingIconColor = TextSecondary
+        ),
         headlineContent = {
             Text(
                 text = song.title,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         },
         supportingContent = {
             Text(
-                text = song.artist ?: "",
+                text = song.artist ?: "Unknown Artist",
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -253,9 +263,12 @@ fun SongItem(
         leadingContent = {
             if (showThumbnail) {
                 AsyncImage(
-                    model = song.coverArtUrl(),
+                    model = song.coverArtUrl(100),
                     contentDescription = null,
-                    modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.small),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF1E1E28)),
                     contentScale = ContentScale.Crop
                 )
             } else {
@@ -263,15 +276,15 @@ fun SongItem(
                     Text(
                         text = "$trackNumber",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = TextSecondary
                     )
                     if (isCached) {
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             Icons.Default.CloudDone,
-                            contentDescription = "Hors-ligne",
+                            contentDescription = "Offline",
                             modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = AccentEmerald
                         )
                     }
                 }
@@ -283,39 +296,41 @@ fun SongItem(
                     Text(
                         text = formatDuration(it),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = TextSecondary
                     )
                 }
                 Box {
                     IconButton(onClick = { showMenu = true }) {
                         Icon(
                             Icons.Default.MoreVert,
-                            contentDescription = "Plus",
-                            modifier = Modifier.size(20.dp)
+                            contentDescription = "More",
+                            modifier = Modifier.size(20.dp),
+                            tint = TextSecondary
                         )
                     }
                     DropdownMenu(
                         expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
+                        onDismissRequest = { showMenu = false },
+                        containerColor = CardDark
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Lire ensuite") },
+                            text = { Text("Play Next", color = TextPrimary) },
                             onClick = {
                                 PlayerManager.playNext(song)
                                 showMenu = false
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Ajouter à la file") },
+                            text = { Text("Add to Queue", color = TextPrimary) },
                             onClick = {
                                 PlayerManager.addToQueue(song)
                                 showMenu = false
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("Lancer la radio") },
+                            text = { Text("Start Radio", color = TextPrimary) },
                             leadingIcon = {
-                                Icon(Icons.Default.Radio, contentDescription = null)
+                                Icon(Icons.Default.Radio, contentDescription = null, tint = AccentPurpleLight)
                             },
                             onClick = {
                                 showMenu = false
@@ -324,9 +339,9 @@ fun SongItem(
                         )
                         if (onRemove != null) {
                             DropdownMenuItem(
-                                text = { Text("Retirer de la playlist") },
+                                text = { Text("Remove from playlist", color = AccentRose) },
                                 leadingIcon = {
-                                    Icon(Icons.Default.Delete, contentDescription = null)
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = AccentRose)
                                 },
                                 onClick = {
                                     showMenu = false
@@ -336,9 +351,9 @@ fun SongItem(
                         }
                         if (!isYt) {
                             DropdownMenuItem(
-                                text = { Text("Playlist Navidrome") },
+                                text = { Text("Navidrome Playlist", color = TextPrimary) },
                                 leadingIcon = {
-                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null)
+                                    Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = AccentBlue)
                                 },
                                 onClick = {
                                     showMenu = false
@@ -347,9 +362,9 @@ fun SongItem(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Playlist locale") },
+                            text = { Text("Local Playlist", color = TextPrimary) },
                             leadingIcon = {
-                                Icon(Icons.Default.PlaylistAdd, contentDescription = null)
+                                Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = TextSecondary)
                             },
                             onClick = {
                                 showMenu = false
@@ -359,9 +374,9 @@ fun SongItem(
                         if (!isYt) {
                             if (isCached) {
                                 DropdownMenuItem(
-                                    text = { Text("Supprimer du cache") },
+                                    text = { Text("Remove from cache", color = AccentRose) },
                                     leadingIcon = {
-                                        Icon(Icons.Default.Delete, contentDescription = null)
+                                        Icon(Icons.Default.Delete, contentDescription = null, tint = AccentRose)
                                     },
                                     onClick = {
                                         CacheManager.removeSong(song.id)
@@ -373,17 +388,18 @@ fun SongItem(
                                     text = {
                                         Text(
                                             when (dlState) {
-                                                DownloadState.DOWNLOADING -> "Téléchargement..."
-                                                DownloadState.ERROR -> "Réessayer le téléchargement"
-                                                else -> "Télécharger"
-                                            }
+                                                DownloadState.DOWNLOADING -> "Downloading..."
+                                                DownloadState.ERROR -> "Retry download"
+                                                else -> "Download"
+                                            },
+                                            color = TextPrimary
                                         )
                                     },
                                     leadingIcon = {
                                         if (dlState == DownloadState.DOWNLOADING) {
-                                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = AccentBlue)
                                         } else {
-                                            Icon(Icons.Default.Download, contentDescription = null)
+                                            Icon(Icons.Default.Download, contentDescription = null, tint = TextSecondary)
                                         }
                                     },
                                     enabled = dlState != DownloadState.DOWNLOADING,
@@ -396,12 +412,16 @@ fun SongItem(
                         }
                         DropdownMenuItem(
                             text = {
-                                Text(if (isFavorite) "Retirer des favoris" else "Ajouter aux favoris")
+                                Text(
+                                    if (isFavorite) "Remove from favorites" else "Add to favorites",
+                                    color = TextPrimary
+                                )
                             },
                             leadingIcon = {
                                 Icon(
                                     if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = null
+                                    contentDescription = null,
+                                    tint = if (isFavorite) AccentRose else TextSecondary
                                 )
                             },
                             onClick = {
@@ -459,22 +479,24 @@ fun PlaylistPickerDialog(songId: String, onDismiss: () -> Unit) {
     }
 
     AlertDialog(
+        containerColor = CardDark,
         onDismissRequest = onDismiss,
-        title = { Text("Ajouter à une playlist") },
+        title = { Text("Add to playlist", color = TextPrimary) },
         text = {
             if (isLoading) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(color = AccentBlue)
                 }
             } else if (playlists.isEmpty()) {
-                Text("Aucune playlist")
+                Text("No playlists found", color = TextSecondary)
             } else {
                 LazyColumn {
                     itemsIndexed(playlists) { _, playlist ->
                         ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent, headlineColor = TextPrimary, supportingColor = TextSecondary),
                             headlineContent = { Text(playlist.name) },
                             supportingContent = {
-                                Text("${playlist.songCount ?: 0} morceaux")
+                                Text("${playlist.songCount ?: 0} tracks")
                             },
                             modifier = Modifier.clickable {
                                 scope.launch {
@@ -490,7 +512,7 @@ fun PlaylistPickerDialog(songId: String, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Annuler") }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = AccentBlue) }
         }
     )
 }
@@ -502,29 +524,31 @@ fun YouTubePlaylistPickerDialog(song: Song, onDismiss: () -> Unit) {
     var newName by remember { mutableStateOf("") }
 
     AlertDialog(
+        containerColor = CardDark,
         onDismissRequest = onDismiss,
-        title = { Text("Ajouter à une playlist locale") },
+        title = { Text("Add to local playlist", color = TextPrimary) },
         text = {
             Column {
                 if (ytPlaylists.isEmpty() && !showCreate) {
-                    Text("Aucune playlist locale")
+                    Text("No local playlists", color = TextSecondary)
                 }
                 ytPlaylists.forEach { playlist ->
                     ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent, headlineColor = TextPrimary, supportingColor = TextSecondary),
                         headlineContent = { Text(playlist.name) },
-                        supportingContent = { Text("${playlist.songs.size} morceaux") },
+                        supportingContent = { Text("${playlist.songs.size} tracks") },
                         modifier = Modifier.clickable {
                             YouTubeLibraryManager.addSongToPlaylist(playlist.id, song)
                             onDismiss()
                         }
                     )
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = SkCardBorder)
                 if (showCreate) {
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
-                        label = { Text("Nom de la playlist") },
+                        label = { Text("Playlist name") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -538,30 +562,32 @@ fun YouTubePlaylistPickerDialog(song: Song, onDismiss: () -> Unit) {
                                 onDismiss()
                             }
                         },
+                        colors = ButtonDefaults.buttonColors(containerColor = AccentBlueDark),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Créer et ajouter")
+                        Text("Create and add")
                     }
                 } else {
                     TextButton(
                         onClick = { showCreate = true },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.PlaylistAdd, contentDescription = null)
+                        Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = AccentBlue)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Nouvelle playlist")
+                        Text("New playlist", color = AccentBlue)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Annuler") }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = TextSecondary) }
         }
     )
 }
 
 fun formatDuration(seconds: Int): String {
-    val min = seconds / 60
-    val sec = seconds % 60
+    val safeSec = seconds.coerceAtLeast(0)
+    val min = safeSec / 60
+    val sec = safeSec % 60
     return "%d:%02d".format(min, sec)
 }
