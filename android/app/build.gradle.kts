@@ -99,6 +99,8 @@ dependencies {
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.0")
     // Core library desugaring (NewPipeExtractor uses java.time + java.nio)
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.4")
+    // EncryptedSharedPreferences
+    implementation("androidx.security:security-crypto:1.0.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

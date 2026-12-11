@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * SmartAutoplayManager migrates the Symfonium-style Python auto-queue recommendation
@@ -110,11 +111,13 @@ object SmartAutoplayManager {
                     if (matchedSongs.isNotEmpty()) {
                         Log.d(TAG, "Queueing ${matchedSongs.size} Navidrome tracks for seed '${seedSong.title}'")
 
-                        // Add to playback queue
-                        for (song in matchedSongs) {
-                            recentlyRecommendedIds.add(song.id)
-                            trimHistory(recentlyRecommendedIds, MAX_RECENT_HISTORY)
-                            PlayerManager.addToQueue(song)
+                        // Add to playback queue on Main thread (Media3 requirement)
+                        withContext(Dispatchers.Main) {
+                            for (song in matchedSongs) {
+                                recentlyRecommendedIds.add(song.id)
+                                trimHistory(recentlyRecommendedIds, MAX_RECENT_HISTORY)
+                                PlayerManager.addToQueue(song)
+                            }
                         }
 
                         // Optional playlist persistence: f"{title} yt recommend"

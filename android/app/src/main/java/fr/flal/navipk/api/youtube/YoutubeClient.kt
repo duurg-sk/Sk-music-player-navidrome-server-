@@ -68,7 +68,7 @@ object YoutubeClient {
 
                 // Retrieve related tracks / watch playlist items (up to 50)
                 val info = StreamInfo.getInfo(ServiceList.YouTube, seedUrl)
-                val related = info.relatedItems.filterIsInstance<StreamInfoItem>()
+                val related = info.relatedItems?.filterIsInstance<StreamInfoItem>() ?: emptyList()
 
                 for (item in related.take(50)) {
                     if (!item.name.isNullOrBlank()) {
