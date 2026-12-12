@@ -77,6 +77,11 @@ object NavidromeCatalogIndex {
         return emptyList()
     }
 
+    /**
+     * Resolve a YouTube Music candidate using Navidrome's own indexed search.
+     * This mirrors the reference Python flow: search3 by candidate title, then
+     * accept only an exact normalized title match (never a fuzzy wrong song).
+     */
     suspend fun searchNavidrome(
         title: String,
         artist: String? = null,
@@ -84,50 +89,6 @@ object NavidromeCatalogIndex {
     ): Song? = withContext(Dispatchers.IO) {
         val variants = TitleNormalizer.variants(title)
         if (variants.isEmpty()) return@withContext null
-
-        val catalog = getOrLoadCatalog()
-        if (catalog.isEmpty()) {
-            return@withContext searchLive(variants, title, artist, duration)
-        }
-
-        val wantedClean = variants.toSet()
-        val wantedCompact = variants.map { it.replace(" ", "") }.toSet()
-
-        // 1. Exact normalized title; artist/duration disambiguate duplicates.
-        val exact = catalog.filter { song ->
-            TitleNormalizer.variants(song.title).any { it in wantedClean }
-        }
-        if (exact.isNotEmpty()) {
-            return@withContext rankMatches(exact, title, artist, duration).first()
-        }
-
-        // 2. Match ignoring spaces, hyphens, accents and punctuation.
-        val compact = catalog.filter { song ->
-            TitleNormalizer.variants(song.title).any {
-                it.replace(" ", "") in wantedCompact
-            }
-        }
-        if (compact.isNotEmpty()) {
-            return@withContext rankMatches(compact, title, artist, duration).first()
-        }
-
-        // 3. Conservative fuzzy matching, equivalent to difflib cutoff=0.88.
-        val compactCandidates = catalog.mapNotNull { song ->
-            val best = TitleNormalizer.variants(song.title)
-                .map { TitleNormalizer.similarity(it.replace(" ", ""), wantedCompact.first()) }
-                .maxOrNull() ?: 0.0
-            if (best >= FUZZY_CUTOFF) song to best else null
-        }
-        val bestFuzzy = compactCandidates
-            .sortedByDescending { it.second }
-            .take(5)
-            .map { it.first }
-        if (bestFuzzy.isNotEmpty()) {
-            return@withContext rankMatches(bestFuzzy, title, artist, duration).first()
-        }
-
-        // The catalogue is complete, but do a live query for unusual Navidrome
-        // search implementations and tracks added while the cache was being built.
         searchLive(variants, title, artist, duration)
     }
 
@@ -147,47 +108,42 @@ object NavidromeCatalogIndex {
         duration: Int?
     ): Song? {
         val queries = linkedSetOf<String>().apply {
-            addAll(variants)
             add(rawTitle)
-            variants.firstOrNull()?.split(" ")
-                ?.maxByOrNull { it.length }
-                ?.takeIf { it.length >= 3 }
-                ?.let(::add)
+            addAll(variants)
         }
 
+        val exactMatches = LinkedHashMap<String, Song>()
         for (query in queries) {
             try {
-                val response = SubsonicClient.getApi().search3(
-                    query = query,
-                    artistCount = 0,
-                    albumCount = 0,
-                    songCount = 100
-                )
-                val songs = response.subsonicResponse.searchResult3?.song.orEmpty()
-                    .filterNot { it.isYoutube }
-                val ranked = rankMatches(
-                    songs.filter { candidate ->
-                        TitleNormalizer.variants(candidate.title).any { candidateVariant ->
-                            variants.any { wanted ->
-                                candidateVariant == wanted ||
-                                    candidateVariant.replace(" ", "") == wanted.replace(" ", "") ||
-                                    TitleNormalizer.similarity(
-                                        candidateVariant.replace(" ", ""),
-                                        wanted.replace(" ", "")
-                                    ) >= FUZZY_CUTOFF
-                            }
-                        }
-                    },
-                    rawTitle,
-                    artist,
-                    duration
-                )
-                if (ranked.isNotEmpty()) return ranked.first()
+                var offset = 0
+                while (offset < 300) {
+                    val response = SubsonicClient.getApi().search3(
+                        query = query,
+                        artistCount = 0,
+                        albumCount = 0,
+                        songCount = 100,
+                        songOffset = offset
+                    )
+                    val page = response.subsonicResponse.searchResult3?.song.orEmpty()
+                    for (song in page) {
+                        if (song.isYoutube) continue
+                        val songVariants = TitleNormalizer.variants(song.title)
+                        if (songVariants.any { it in variants }) exactMatches.putIfAbsent(song.id, song)
+                    }
+                    if (page.size < 100) break
+                    offset += page.size
+                }
             } catch (e: Exception) {
-                Log.w(TAG, "Live Navidrome search failed for '$query': ${e.message}")
+                Log.w(TAG, "Navidrome title search failed for '$query': ${e.message}", e)
             }
+            if (exactMatches.isNotEmpty()) break
         }
-        return null
+
+        return exactMatches.values
+            .sortedByDescending { song ->
+                TitleNormalizer.scoreMatch(rawTitle, artist, duration, song.title, song.artist, song.duration)
+            }
+            .firstOrNull()
     }
 
     fun clear() {
