@@ -98,7 +98,7 @@ object YoutubeClient {
             val searchResponse = ytmHttp.newCall(searchRequest).execute()
             val searchText = searchResponse.body?.string().orEmpty()
             if (!searchResponse.isSuccessful) {
-                throw IllegalStateException("YouTube Music song search returned HTTP \${searchResponse.code}: \${searchText.take(250)}")
+                throw IllegalStateException("YouTube Music song search returned HTTP ${searchResponse.code}: ${searchText.take(250)}")
             }
             val searchRoot = JSONObject(searchText)
             val songRenderers = mutableListOf<JSONObject>()
