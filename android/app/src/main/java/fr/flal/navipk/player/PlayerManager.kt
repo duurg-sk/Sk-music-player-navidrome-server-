@@ -477,6 +477,12 @@ object PlayerManager {
         return mediaController?.duration ?: 0L
     }
 
+    fun requestAutoplayRefill() {
+        val current = _state.value.currentSong ?: return
+        syncQueueFromController()
+        SmartAutoplayManager.triggerRefill(current, _state.value.queue)
+    }
+
     fun toggleAutoplay() {
         val next = SmartAutoplayManager.toggleAutoplay()
         _state.value = _state.value.copy(isAutoplayEnabled = next)
