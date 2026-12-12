@@ -313,11 +313,11 @@ object PlayerManager {
             val insertedIds = (beforeCount until controller.mediaItemCount)
                 .map { controller.getMediaItemAt(it).mediaId }.toSet()
             val confirmed = accepted.filter { it.id in insertedIds }
-            Log.i("PlayerManager", "Auto-queue confirmed \${confirmed.size}/\${additions.size}; timeline=\${controller.mediaItemCount}, state=\${_state.value.queue.size}")
+            Log.i("PlayerManager", "Auto-queue confirmed ${confirmed.size}/${additions.size}; timeline=${controller.mediaItemCount}, state=${_state.value.queue.size}")
             return confirmed
         } catch (e: Exception) {
             syncQueueFromController()
-            Log.e("PlayerManager", "Auto-queue insertion failed after \${accepted.size} accepted: \${e.message}", e)
+            Log.e("PlayerManager", "Auto-queue insertion failed after ${accepted.size} accepted: ${e.message}", e)
             return accepted
         }
     }
