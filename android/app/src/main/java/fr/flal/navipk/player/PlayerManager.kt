@@ -119,6 +119,7 @@ object PlayerManager {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                syncQueueFromController()
                 val index = mediaController?.currentMediaItemIndex ?: 0
                 val queue = _state.value.queue
                 val song = if (index in queue.indices) queue[index] else null
@@ -309,7 +310,7 @@ object PlayerManager {
                     accepted.add(song)
                 }
             }
-            syncQueueFromController()
+            syncQueueFromController(additions)
             val insertedIds = (beforeCount until controller.mediaItemCount)
                 .map { controller.getMediaItemAt(it).mediaId }.toSet()
             val confirmed = accepted.filter { it.id in insertedIds }
@@ -322,10 +323,11 @@ object PlayerManager {
         }
     }
 
-    private fun syncQueueFromController() {
+    private fun syncQueueFromController(extraSongs: List<Song> = emptyList()) {
         val controller = mediaController ?: return
         val knownSongs = _state.value.queue.associateBy { it.id }.toMutableMap()
         _state.value.currentSong?.let { knownSongs[it.id] = it }
+        extraSongs.forEach { knownSongs[it.id] = it }
         val synchronized = (0 until controller.mediaItemCount).mapNotNull { index ->
             val item = controller.getMediaItemAt(index)
             val id = item.mediaId
