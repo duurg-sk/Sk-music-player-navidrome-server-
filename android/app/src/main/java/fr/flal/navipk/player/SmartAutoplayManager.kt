@@ -154,6 +154,7 @@ object SmartAutoplayManager {
             Log.w(TAG, "Recommendation fetch failed for '${seedSong.title}': ${e.message}", e)
             emptyList()
         }
+        _lastRefillSummary.value = "Received ${recommendations.size} YouTube Music candidates; matching Navidrome library…"
         Log.i(TAG, "Received ${recommendations.size} recommendation candidates for '${seedSong.title}'")
 
         for ((index, candidate) in recommendations.withIndex()) {
@@ -181,24 +182,7 @@ object SmartAutoplayManager {
             }
         }
 
-        // If YouTube's related feed yielded no usable library tracks, use the
-        // server's own similarity endpoint as a fallback, never as the primary source.
-        if (matched.isEmpty() && !seedSong.isYoutube) {
-            try {
-                val similar = SubsonicClient.getApi().getSimilarSongs2(seedSong.id, 30)
-                    .subsonicResponse.similarSongs2?.song.orEmpty()
-                for (song in similar) {
-                    if (matched.size >= MAX_RECOMMENDATIONS_BATCH) break
-                    if (song.isYoutube || song.id in seenIds) continue
-                    seenIds.add(song.id)
-                    matched.add(song)
-                }
-                Log.i(TAG, "Navidrome similarity fallback matched ${matched.size} tracks")
-            } catch (e: Exception) {
-                Log.w(TAG, "Navidrome similarity fallback failed: ${e.message}", e)
-            }
-        }
-
+        Log.i(TAG, "Exact Navidrome title matching produced \${matched.size} unique tracks")
         return matched
     }
 
