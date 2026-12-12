@@ -133,7 +133,8 @@ object SmartAutoplayManager {
                     Log.i(TAG, "Candidates=${matchedSongs.size}, acceptedByPlayer=${accepted.size}")
                 } catch (e: Exception) {
                     Log.e(TAG, "Auto-queue refill failed: ${e.message}", e)
-                    _lastRefillSummary.value = "Auto-queue error: ${e.message ?: "unknown error"}"
+                    val errorMessage = e.message ?: "unknown error"
+                    _lastRefillSummary.value = "Auto-queue error: $errorMessage"
                 } finally {
                     _isFetchingAutoplay.value = false
                 }
