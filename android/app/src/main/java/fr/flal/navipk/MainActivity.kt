@@ -247,7 +247,21 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         initialServerUrl = preferencesManager.getServerUrl().ifBlank { PreferencesManager.DEFAULT_SERVER_URL },
                         initialUsername = preferencesManager.getUsername(),
                         onLoginSuccess = { serverUrl, username, password ->
+                            // Configure the Subsonic API immediately after an in-session login.
+                            // MainActivity.onCreate() only handles credentials that were already
+                            // saved before launch; without this, autoplay/library requests run
+                            // with an unconfigured SubsonicClient until the next app restart.
                             preferencesManager.save(serverUrl, username, password)
+                            SubsonicClient.configure(serverUrl, username, password)
+                            fr.flal.navipk.player.SmartAutoplayManager.setAutoplayEnabled(
+                                preferencesManager.isAutoplayEnabled()
+                            )
+                            fr.flal.navipk.player.SmartAutoplayManager.setAutoQueueAdditionsAllowed(
+                                preferencesManager.isAutoQueueAdditionEnabled()
+                            )
+                            fr.flal.navipk.player.SmartAutoplayManager.setSaveToPlaylistEnabled(
+                                preferencesManager.isSaveToPlaylistEnabled()
+                            )
                             navController.navigate("library") {
                                 popUpTo("login") { inclusive = true }
                             }
