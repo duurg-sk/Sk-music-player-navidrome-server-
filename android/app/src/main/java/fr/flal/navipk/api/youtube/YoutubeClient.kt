@@ -74,21 +74,61 @@ object YoutubeClient {
     suspend fun getRecommendations(title: String, artist: String): List<RecommendationCandidate> =
         withContext(Dispatchers.IO) {
             val query = "$title $artist".trim()
-            val searchExtractor = ServiceList.YouTube.getSearchExtractor(query)
-            searchExtractor.fetchPage()
-            val seedItems = searchExtractor.initialPage.items.filterIsInstance<StreamInfoItem>()
-            if (seedItems.isEmpty()) {
-                throw IllegalStateException("YouTube search returned no seed video for '$query'")
+            val context = JSONObject().put("client", JSONObject()
+                .put("clientName", "WEB_REMIX")
+                .put("clientVersion", "1." + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                    .format(java.util.Date()) + ".01.00")
+                .put("hl", "en")
+                .put("gl", "IN")
+            ).put("user", JSONObject())
+
+            // Equivalent to ytmusicapi.search(query, filter="songs").
+            val searchBody = JSONObject()
+                .put("query", query)
+                .put("params", "EgWKAQIIAWoMEA4QChADEAQQCRAF")
+                .put("context", context)
+            val searchRequest = Request.Builder()
+                .url("https://music.youtube.com/youtubei/v1/search?alt=json&key=$YTM_API_KEY")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36")
+                .header("Origin", "https://music.youtube.com")
+                .header("Referer", "https://music.youtube.com/")
+                .header("Content-Type", "application/json")
+                .post(searchBody.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            val searchResponse = ytmHttp.newCall(searchRequest).execute()
+            val searchText = searchResponse.body?.string().orEmpty()
+            if (!searchResponse.isSuccessful) {
+                throw IllegalStateException("YouTube Music song search returned HTTP \${searchResponse.code}: \${searchText.take(250)}")
             }
+            val searchRoot = JSONObject(searchText)
+            val songRenderers = mutableListOf<JSONObject>()
+            collectRenderers(searchRoot, "musicResponsiveListItemRenderer", songRenderers)
 
-            val seed = seedItems.maxByOrNull { item ->
+            data class Seed(val videoId: String, val title: String, val artist: String)
+            val seeds = songRenderers.mapNotNull { renderer ->
+                val columns = renderer.optJSONArray("flexColumns") ?: return@mapNotNull null
+                val songTitle = columnText(columns, 0)
+                val songArtist = columnText(columns, 1).substringBefore(" • ").trim()
+                val id = findStringValue(renderer, "videoId")
+                if (songTitle.isBlank() || id.isBlank()) null else Seed(id, songTitle, songArtist)
+            }
+            if (seeds.isEmpty()) {
+                throw IllegalStateException("YouTube Music song search returned no parseable song results for '$query'")
+            }
+            val titleVariants = fr.flal.navipk.player.TitleNormalizer.variants(title)
+            val seed = seeds.firstOrNull { candidate ->
+                fr.flal.navipk.player.TitleNormalizer.variants(candidate.title).any { it in titleVariants }
+            } ?: seeds.maxByOrNull { candidate ->
                 fr.flal.navipk.player.TitleNormalizer.scoreMatch(
-                    title, artist, null, item.name, item.uploaderName, item.duration.toInt()
+                    title, artist, null, candidate.title, candidate.artist, null
                 )
-            } ?: seedItems.first()
-            val videoId = extractVideoId(seed.url)
-            if (videoId.isBlank()) throw IllegalStateException("Could not extract video ID from seed URL")
+            }?.takeIf { candidate ->
+                fr.flal.navipk.player.TitleNormalizer.scoreMatch(
+                    title, artist, null, candidate.title, candidate.artist, null
+                ) >= 0.88
+            } ?: throw IllegalStateException("YouTube Music search did not return a sufficiently close seed song")
 
+            val videoId = seed.videoId
             val clientVersion = "1." + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
                 .format(java.util.Date()) + ".01.00"
             val body = JSONObject()
