@@ -204,11 +204,17 @@ object SmartAutoplayManager {
         val playlistName = "${seedSong.title} yt recommend"
         val existing = api.getPlaylists().subsonicResponse.playlists?.playlist
             .orEmpty().firstOrNull { it.name.equals(playlistName, ignoreCase = true) }
-        val playlistId = existing?.id
-            ?: api.createPlaylist(playlistName).subsonicResponse.playlist?.id
-            ?: throw IllegalStateException("Navidrome did not return the created playlist ID")
-        songs.forEach { api.updatePlaylist(playlistId, it.id) }
-        Log.i(TAG, "Saved ${songs.size} recommendations to playlist '$playlistName'")
+        val playlistId = existing?.id ?: run {
+            api.createPlaylist(playlistName)
+            api.getPlaylists().subsonicResponse.playlists?.playlist
+                .orEmpty().firstOrNull { it.name.equals(playlistName, ignoreCase = true) }?.id
+                ?: throw IllegalStateException("Navidrome did not return the created playlist")
+        }
+        val alreadySaved = api.getPlaylist(playlistId).subsonicResponse.playlist?.entry
+            .orEmpty().map { it.id }.toSet()
+        val toSave = songs.filterNot { it.id in alreadySaved }
+        toSave.forEach { api.updatePlaylist(playlistId, it.id) }
+        Log.i(TAG, "Saved ${toSave.size} new recommendations to playlist '$playlistName'")
     }
 
     fun recordPlayed(songId: String) {
