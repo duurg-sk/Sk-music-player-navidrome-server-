@@ -109,18 +109,19 @@ object SmartAutoplayManager {
                     }
 
                     // PlayerManager owns the Media3 controller; append on Main.
-                    withContext(Dispatchers.Main) {
-                        var added = 0
-                        for (song in matchedSongs) {
-                            if (song.id == seedSong.id || song.id in recentlyRecommendedIds) continue
-                            recentlyRecommendedIds.add(song.id)
-                            trimHistory(recentlyRecommendedIds, MAX_RECENT_HISTORY)
-                            PlayerManager.addToQueue(song)
-                            added++
-                        }
-                        _lastRefillSummary.value = "Queued $added songs based on '${seedSong.title}'"
-                        Log.i(TAG, "Added $added tracks to Media3 queue")
+                    val accepted = withContext(Dispatchers.Main) {
+                        PlayerManager.addAutoplaySongs(matchedSongs)
                     }
+                    accepted.forEach { song ->
+                        recentlyRecommendedIds.add(song.id)
+                        trimHistory(recentlyRecommendedIds, MAX_RECENT_HISTORY)
+                    }
+                    _lastRefillSummary.value = if (accepted.isNotEmpty()) {
+                        "Queued ${accepted.size} songs based on '${seedSong.title}'"
+                    } else {
+                        "Found ${matchedSongs.size} matches, but player accepted 0 new tracks"
+                    }
+                    Log.i(TAG, "Candidates=${matchedSongs.size}, acceptedByPlayer=${accepted.size}")
                 } catch (e: Exception) {
                     Log.e(TAG, "Auto-queue refill failed: ${e.message}", e)
                     _lastRefillSummary.value = "Auto-queue error: ${e.message ?: "unknown error"}"
