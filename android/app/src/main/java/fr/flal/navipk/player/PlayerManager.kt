@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class PlayerState(
     val currentSong: Song? = null,
@@ -284,7 +285,7 @@ object PlayerManager {
      * Append Navidrome tracks to the actual Media3 timeline, then rebuild the
      * UI queue from that timeline. The controller timeline is the source of truth.
      */
-    fun addAutoplaySongs(songs: List<Song>): List<Song> {
+    suspend fun addAutoplaySongs(songs: List<Song>): List<Song> {
         val controller = mediaController ?: run {
             Log.e("PlayerManager", "Auto-queue rejected: MediaController is not connected")
             return emptyList()
@@ -301,25 +302,35 @@ object PlayerManager {
             return emptyList()
         }
 
-        val beforeCount = controller.mediaItemCount
-        val accepted = mutableListOf<Song>()
         try {
-            additions.forEach { song ->
-                controller.addMediaItem(buildMediaItem(song))
-                if (controller.mediaItemCount > beforeCount + accepted.size) {
-                    accepted.add(song)
+            // MediaController commands cross the session boundary; the timeline
+            // callback can arrive after addMediaItems() returns. Verify asynchronously.
+            controller.addMediaItems(additions.map { buildMediaItem(it) })
+            _state.value = _state.value.copy(queue = stateQueue + additions)
+
+            withTimeoutOrNull(3_000L) {
+                while (true) {
+                    syncQueueFromController(additions)
+                    val liveIds = (0 until controller.mediaItemCount)
+                        .map { controller.getMediaItemAt(it).mediaId }.toSet()
+                    if (additions.all { it.id in liveIds }) break
+                    delay(100L)
                 }
             }
+
             syncQueueFromController(additions)
-            val insertedIds = (beforeCount until controller.mediaItemCount)
+            val liveIds = (0 until controller.mediaItemCount)
                 .map { controller.getMediaItemAt(it).mediaId }.toSet()
-            val confirmed = accepted.filter { it.id in insertedIds }
-            Log.i("PlayerManager", "Auto-queue confirmed ${confirmed.size}/${additions.size}; timeline=${controller.mediaItemCount}, state=${_state.value.queue.size}")
+            val confirmed = additions.filter { it.id in liveIds }
+            Log.i("PlayerManager", "Auto-queue confirmed \${confirmed.size}/\${additions.size}; timeline=\${controller.mediaItemCount}, state=\${_state.value.queue.size}")
+            if (confirmed.isEmpty()) {
+                Log.e("PlayerManager", "MediaController timeline did not contain any requested autoplay IDs after timeout")
+            }
             return confirmed
         } catch (e: Exception) {
             syncQueueFromController()
-            Log.e("PlayerManager", "Auto-queue insertion failed after ${accepted.size} accepted: ${e.message}", e)
-            return accepted
+            Log.e("PlayerManager", "Auto-queue insertion failed: \${e.message}", e)
+            return emptyList()
         }
     }
 
