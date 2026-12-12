@@ -99,6 +99,7 @@ object SmartAutoplayManager {
                 if (_isFetchingAutoplay.value) return@withLock
                 _isFetchingAutoplay.value = true
                 try {
+                    _lastRefillSummary.value = "Fetching YouTube Music radio…"
                     Log.i(TAG, "Starting refill for '${seedSong.title}' with ${currentQueue.size} queue entries")
                     val matchedSongs = handleSong(seedSong, currentQueue)
 
@@ -148,11 +149,13 @@ object SmartAutoplayManager {
 
         // NewPipe exposes YouTube related/watch-page candidates. Match them to
         // the user's own Navidrome catalogue before adding anything to the queue.
+        _lastRefillSummary.value = "Requesting YouTube Music radio…"
         val recommendations = try {
             YoutubeClient.getRecommendations(seedSong.title, seedSong.artist.orEmpty())
         } catch (e: Exception) {
-            Log.w(TAG, "Recommendation fetch failed for '${seedSong.title}': ${e.message}", e)
-            emptyList()
+            _lastRefillSummary.value = "YouTube Music request failed: \${e.message ?: "unknown error"}"
+            Log.e(TAG, "Recommendation fetch failed for seed: \${e.message}", e)
+            throw e
         }
         _lastRefillSummary.value = "Received ${recommendations.size} YouTube Music candidates; matching Navidrome library…"
         Log.i(TAG, "Received ${recommendations.size} recommendation candidates for '${seedSong.title}'")
@@ -184,6 +187,18 @@ object SmartAutoplayManager {
 
         Log.i(TAG, "Exact Navidrome title matching produced ${matched.size} unique tracks")
         return matched
+    }
+
+    private suspend fun saveRecommendationsToPlaylist(seedSong: Song, songs: List<Song>) {
+        val api = SubsonicClient.getApi()
+        val playlistName = "\${seedSong.title} yt recommend"
+        val existing = api.getPlaylists().subsonicResponse.playlists?.playlist
+            .orEmpty().firstOrNull { it.name.equals(playlistName, ignoreCase = true) }
+        val playlistId = existing?.id
+            ?: api.createPlaylist(playlistName).subsonicResponse.playlist?.id
+            ?: throw IllegalStateException("Navidrome did not return the created playlist ID")
+        songs.forEach { api.updatePlaylist(playlistId, it.id) }
+        Log.i(TAG, "Saved \${songs.size} recommendations to playlist '$playlistName'")
     }
 
     fun recordPlayed(songId: String) {
