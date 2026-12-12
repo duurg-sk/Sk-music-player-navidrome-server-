@@ -182,7 +182,7 @@ object SmartAutoplayManager {
             }
         }
 
-        Log.i(TAG, "Exact Navidrome title matching produced \${matched.size} unique tracks")
+        Log.i(TAG, "Exact Navidrome title matching produced ${matched.size} unique tracks")
         return matched
     }
 
