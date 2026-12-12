@@ -152,12 +152,36 @@ object YoutubeClient {
             if (!response.isSuccessful) {
                 throw IllegalStateException("YouTube Music returned HTTP ${response.code}: ${responseText.take(300)}")
             }
-            val root = JSONObject(responseText)
-            val renderers = mutableListOf<JSONObject>()
-            collectRenderers(root, "playlistPanelVideoRenderer", renderers)
+            var pageRoot = JSONObject(responseText)
+            val allRenderers = mutableListOf<JSONObject>()
+            collectRenderers(pageRoot, "playlistPanelVideoRenderer", allRenderers)
+
+            // ytmusicapi.get_watch_playlist(limit=100) follows radio continuations.
+            var continuation = findStringValue(pageRoot, "continuation")
+            var continuationPages = 0
+            while (continuation.isNotBlank() && allRenderers.size < 100 && continuationPages < 5) {
+                val continuationUrl = request.url.newBuilder()
+                    .addQueryParameter("ctoken", continuation)
+                    .addQueryParameter("continuation", continuation)
+                    .build()
+                val continuationRequest = request.newBuilder().url(continuationUrl).build()
+                val continuationResponse = ytmHttp.newCall(continuationRequest).execute()
+                val continuationText = continuationResponse.body?.string().orEmpty()
+                if (!continuationResponse.isSuccessful) {
+                    Log.w(TAG, "YouTube Music continuation failed with HTTP \${continuationResponse.code}")
+                    break
+                }
+                pageRoot = JSONObject(continuationText)
+                val previousSize = allRenderers.size
+                collectRenderers(pageRoot, "playlistPanelVideoRenderer", allRenderers)
+                val nextContinuation = findStringValue(pageRoot, "continuation")
+                continuationPages++
+                if (allRenderers.size == previousSize || nextContinuation.isBlank() || nextContinuation == continuation) break
+                continuation = nextContinuation
+            }
 
             val results = LinkedHashMap<String, RecommendationCandidate>()
-            for (renderer in renderers) {
+            for (renderer in allRenderers) {
                 val candidateVideoId = renderer.optString("videoId")
                 val candidateTitle = renderer.optJSONObject("title")
                     ?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
@@ -171,19 +195,18 @@ object YoutubeClient {
                             .joinToString("")
                     }.orEmpty()
                 val durationText = renderer.optJSONObject("lengthText")?.optString("simpleText").orEmpty()
-                val duration = parseDurationSeconds(durationText)
                 results.putIfAbsent(
                     candidateVideoId,
                     RecommendationCandidate(
                         title = candidateTitle,
                         artist = byline.substringBefore(" • ").trim(),
-                        duration = duration
+                        duration = parseDurationSeconds(durationText)
                     )
                 )
                 if (results.size >= 100) break
             }
 
-            Log.i(TAG, "YouTube Music radio returned ${results.size} tracks for seed '${seed.title}' ($videoId)")
+            Log.i(TAG, "YouTube Music radio returned \${results.size} tracks across \${continuationPages + 1} pages for seed '\${seed.title}' ($videoId)")
             if (results.isEmpty()) {
                 throw IllegalStateException("YouTube Music watch playlist contained no parseable tracks")
             }
