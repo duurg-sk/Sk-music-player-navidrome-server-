@@ -5,132 +5,193 @@ import fr.flal.navipk.api.Song
 import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.api.isYoutube
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Indexes the Navidrome library catalogue locally and provides candidate matching
- * based on the Python script's search_navidrome logic.
+ * A cached, paginated index of the signed-in user's Navidrome library.
+ * Uses the same empty-search catalogue strategy as the Python reference,
+ * rather than indexing only 500 random tracks.
  */
 object NavidromeCatalogIndex {
     private const val TAG = "NavidromeCatalogIndex"
-    private val localCatalog = mutableListOf<Song>()
-    private var isIndexing = false
-    private var lastIndexedTime = 0L
-    private const val CACHE_EXPIRY_MS = 30 * 60 * 1000L // 30 minutes
+    private const val PAGE_SIZE = 500
+    private const val CACHE_EXPIRY_MS = 10 * 60 * 1000L
+    private const val FUZZY_CUTOFF = 0.88
 
-    /**
-     * Preloads or retrieves the cached Navidrome catalogue.
-     */
-    suspend fun getOrLoadCatalog(): List<Song> = withContext(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        if (localCatalog.isNotEmpty() && (now - lastIndexedTime < CACHE_EXPIRY_MS)) {
-            return@withContext synchronized(localCatalog) { localCatalog.toList() }
-        }
-        if (isIndexing) {
-            return@withContext synchronized(localCatalog) { localCatalog.toList() }
-        }
+    private val catalogMutex = Mutex()
+    @Volatile private var localCatalog: List<Song> = emptyList()
+    @Volatile private var lastIndexedTime = 0L
 
-        isIndexing = true
-        try {
-            val res = SubsonicClient.getApi().getRandomSongs(size = 500)
-            val songs = res.subsonicResponse.randomSongs?.song
-            if (!songs.isNullOrEmpty()) {
-                synchronized(localCatalog) {
-                    localCatalog.clear()
-                    localCatalog.addAll(songs.filter { !it.isYoutube })
+    suspend fun getOrLoadCatalog(forceRefresh: Boolean = false): List<Song> =
+        withContext(Dispatchers.IO) {
+            if (!forceRefresh && localCatalog.isNotEmpty() &&
+                System.currentTimeMillis() - lastIndexedTime < CACHE_EXPIRY_MS
+            ) return@withContext localCatalog
+
+            catalogMutex.withLock {
+                if (!forceRefresh && localCatalog.isNotEmpty() &&
+                    System.currentTimeMillis() - lastIndexedTime < CACHE_EXPIRY_MS
+                ) return@withLock localCatalog
+
+                val loaded = loadAllSongs()
+                if (loaded.isNotEmpty()) {
+                    localCatalog = loaded.filterNot { it.isYoutube }.distinctBy { it.id }
                     lastIndexedTime = System.currentTimeMillis()
+                    Log.i(TAG, "Cached ${localCatalog.size} Navidrome tracks")
+                } else {
+                    Log.w(TAG, "Full library search returned no songs; keeping previous cache")
                 }
-                Log.d(TAG, "Indexed ${localCatalog.size} songs from Navidrome library")
+                localCatalog
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to index catalogue: ${e.message}")
-        } finally {
-            isIndexing = false
         }
 
-        synchronized(localCatalog) { localCatalog.toList() }
+    private suspend fun loadAllSongs(): List<Song> {
+        // Navidrome's search3 empty-query behavior returns the user's library.
+        // Some server versions behave better with a literal pair of quotes.
+        for (query in listOf("", "\"\"")) {
+            val all = mutableListOf<Song>()
+            var offset = 0
+            try {
+                while (true) {
+                    val response = SubsonicClient.getApi().search3(
+                        query = query,
+                        artistCount = 0,
+                        albumCount = 0,
+                        songCount = PAGE_SIZE,
+                        songOffset = offset
+                    )
+                    val page = response.subsonicResponse.searchResult3?.song.orEmpty()
+                    all.addAll(page)
+                    if (page.size < PAGE_SIZE) break
+                    offset += PAGE_SIZE
+                    // Guard against a server ignoring songOffset and repeating a page.
+                    if (offset > 100_000) break
+                }
+                if (all.isNotEmpty()) return all
+            } catch (e: Exception) {
+                Log.w(TAG, "Library page load failed for query '$query': ${e.message}", e)
+            }
+        }
+        return emptyList()
     }
 
-    /**
-     * Searches the local index and Navidrome API for a song matching the candidate.
-     * Matches normalized title as primary signal, artist and duration as secondary signals.
-     */
     suspend fun searchNavidrome(
         title: String,
         artist: String? = null,
         duration: Int? = null
     ): Song? = withContext(Dispatchers.IO) {
-        val wantedTitle = TitleNormalizer.cleanTitle(title)
-        if (wantedTitle.isBlank()) return@withContext null
+        val variants = TitleNormalizer.variants(title)
+        if (variants.isEmpty()) return@withContext null
 
-        // 1. Check local catalog index
         val catalog = getOrLoadCatalog()
-        val exactMatches = catalog.filter { TitleNormalizer.cleanTitle(it.title) == wantedTitle }
-
-        if (exactMatches.isNotEmpty()) {
-            if (exactMatches.size == 1) return@withContext exactMatches[0]
-            // Multiple tracks share the exact normalized title -> rank using artist & duration
-            val best = exactMatches.maxByOrNull { song ->
-                TitleNormalizer.scoreMatch(
-                    candidateTitle = title,
-                    candidateArtist = artist,
-                    candidateDurationSec = duration,
-                    songTitle = song.title,
-                    songArtist = song.artist,
-                    songDurationSec = song.duration
-                )
-            }
-            if (best != null) return@withContext best
+        if (catalog.isEmpty()) {
+            return@withContext searchLive(variants, title, artist, duration)
         }
 
-        // 2. Fall back to Navidrome search3 API for both clean title and raw title (Python reference logic)
-        val queries = linkedSetOf(wantedTitle, title)
+        val wantedClean = variants.toSet()
+        val wantedCompact = variants.map { it.replace(" ", "") }.toSet()
+
+        // 1. Exact normalized title; artist/duration disambiguate duplicates.
+        val exact = catalog.filter { song ->
+            TitleNormalizer.variants(song.title).any { it in wantedClean }
+        }
+        if (exact.isNotEmpty()) {
+            return@withContext rankMatches(exact, title, artist, duration).first()
+        }
+
+        // 2. Match ignoring spaces, hyphens, accents and punctuation.
+        val compact = catalog.filter { song ->
+            TitleNormalizer.variants(song.title).any {
+                it.replace(" ", "") in wantedCompact
+            }
+        }
+        if (compact.isNotEmpty()) {
+            return@withContext rankMatches(compact, title, artist, duration).first()
+        }
+
+        // 3. Conservative fuzzy matching, equivalent to difflib cutoff=0.88.
+        val compactCandidates = catalog.mapNotNull { song ->
+            val best = TitleNormalizer.variants(song.title)
+                .map { TitleNormalizer.similarity(it.replace(" ", ""), wantedCompact.first()) }
+                .maxOrNull() ?: 0.0
+            if (best >= FUZZY_CUTOFF) song to best else null
+        }
+        val bestFuzzy = compactCandidates
+            .sortedByDescending { it.second }
+            .take(5)
+            .map { it.first }
+        if (bestFuzzy.isNotEmpty()) {
+            return@withContext rankMatches(bestFuzzy, title, artist, duration).first()
+        }
+
+        // The catalogue is complete, but do a live query for unusual Navidrome
+        // search implementations and tracks added while the cache was being built.
+        searchLive(variants, title, artist, duration)
+    }
+
+    private fun rankMatches(
+        songs: List<Song>,
+        title: String,
+        artist: String?,
+        duration: Int?
+    ): List<Song> = songs.sortedByDescending { song ->
+        TitleNormalizer.scoreMatch(title, artist, duration, song.title, song.artist, song.duration)
+    }
+
+    private suspend fun searchLive(
+        variants: List<String>,
+        rawTitle: String,
+        artist: String?,
+        duration: Int?
+    ): Song? {
+        val queries = linkedSetOf<String>().apply {
+            addAll(variants)
+            add(rawTitle)
+            variants.firstOrNull()?.split(" ")
+                ?.maxByOrNull { it.length }
+                ?.takeIf { it.length >= 3 }
+                ?.let(::add)
+        }
+
         for (query in queries) {
-            if (query.isBlank()) continue
             try {
-                val res = SubsonicClient.getApi().search3(
+                val response = SubsonicClient.getApi().search3(
                     query = query,
-                    artistCount = 5,
-                    albumCount = 5,
+                    artistCount = 0,
+                    albumCount = 0,
                     songCount = 100
                 )
-                val songs = res.subsonicResponse.searchResult3?.song ?: emptyList()
-                val apiMatches = songs.filter { !it.isYoutube && TitleNormalizer.cleanTitle(it.title) == wantedTitle }
-
-                if (apiMatches.isNotEmpty()) {
-                    val best = if (apiMatches.size == 1) apiMatches[0] else {
-                        apiMatches.maxByOrNull { song ->
-                            TitleNormalizer.scoreMatch(
-                                candidateTitle = title,
-                                candidateArtist = artist,
-                                candidateDurationSec = duration,
-                                songTitle = song.title,
-                                songArtist = song.artist,
-                                songDurationSec = song.duration
-                            )
-                        } ?: apiMatches[0]
-                    }
-
-                    // Cache discovered song into local catalogue
-                    synchronized(localCatalog) {
-                        if (localCatalog.none { it.id == best.id }) {
-                            localCatalog.add(best)
+                val songs = response.subsonicResponse.searchResult3?.song.orEmpty()
+                    .filterNot { it.isYoutube }
+                val ranked = rankMatches(
+                    songs.filter { candidate ->
+                        TitleNormalizer.variants(candidate.title).any { candidateVariant ->
+                            variants.any { wanted ->
+                                candidateVariant == wanted ||
+                                    candidateVariant.replace(" ", "") == wanted.replace(" ", "") ||
+                                    TitleNormalizer.similarity(
+                                        candidateVariant.replace(" ", ""),
+                                        wanted.replace(" ", "")
+                                    ) >= FUZZY_CUTOFF
+                            }
                         }
-                    }
-                    return@withContext best
-                }
+                    },
+                    rawTitle,
+                    artist,
+                    duration
+                )
+                if (ranked.isNotEmpty()) return ranked.first()
             } catch (e: Exception) {
-                Log.w(TAG, "Navidrome search API error for query '$query': ${e.message}")
+                Log.w(TAG, "Live Navidrome search failed for '$query': ${e.message}")
             }
         }
-
-        null
+        return null
     }
 
     fun clear() {
-        synchronized(localCatalog) {
-            localCatalog.clear()
-            lastIndexedTime = 0L
-        }
+        localCatalog = emptyList()
+        lastIndexedTime = 0L
     }
 }
