@@ -161,7 +161,7 @@ object YoutubeClient {
         val uri = android.net.Uri.parse(url)
         return uri.getQueryParameter("v")
             ?: uri.lastPathSegment?.takeIf { it.length == 11 }
-            ?: Regex("""(?:youtu\\.be/|/shorts/)([A-Za-z0-9_-]{11})""")
+            ?: Regex("""(?:youtu\.be/|/shorts/)([A-Za-z0-9_-]{11})""")
                 .find(url)?.groupValues?.getOrNull(1).orEmpty()
     }
 
