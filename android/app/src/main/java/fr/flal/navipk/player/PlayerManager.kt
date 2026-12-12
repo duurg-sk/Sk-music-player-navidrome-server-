@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 data class PlayerState(
     val currentSong: Song? = null,
@@ -47,6 +48,25 @@ object PlayerManager {
 
     private var originalQueue: List<Song> = emptyList()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    @Volatile private var autoplayMonitorStarted = false
+
+    /** Poll like the Python reference script; player callbacks alone are not reliable enough. */
+    private fun startAutoplayMonitor() {
+        if (autoplayMonitorStarted) return
+        autoplayMonitorStarted = true
+        scope.launch {
+            while (true) {
+                delay(10_000L)
+                val controller = mediaController ?: continue
+                if (!controller.isPlaying) continue
+                val queue = _state.value.queue
+                val index = controller.currentMediaItemIndex
+                val song = queue.getOrNull(index) ?: _state.value.currentSong
+                Log.d("PlayerManager", "Autoplay poll: playing=${song?.title}, controllerCount=${controller.mediaItemCount}, stateCount=${queue.size}, index=$index")
+                SmartAutoplayManager.onTrackChanged(song, queue, index)
+            }
+        }
+    }
 
     fun connect(context: Context) {
         val sessionToken = SessionToken(
@@ -57,6 +77,7 @@ object PlayerManager {
         controllerFuture.addListener({
             mediaController = controllerFuture.get()
             setupListener()
+            startAutoplayMonitor()
         }, MoreExecutors.directExecutor())
     }
 
