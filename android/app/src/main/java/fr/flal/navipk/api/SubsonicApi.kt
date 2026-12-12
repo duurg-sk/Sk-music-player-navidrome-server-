@@ -32,7 +32,8 @@ interface SubsonicApi {
         @Query("query") query: String,
         @Query("artistCount") artistCount: Int = 20,
         @Query("albumCount") albumCount: Int = 20,
-        @Query("songCount") songCount: Int = 20
+        @Query("songCount") songCount: Int = 20,
+        @Query("songOffset") songOffset: Int = 0
     ): SubsonicResponse
 
     @GET("rest/getRandomSongs.view")
