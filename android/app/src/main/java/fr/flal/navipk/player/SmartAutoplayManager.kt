@@ -104,7 +104,6 @@ object SmartAutoplayManager {
                     val matchedSongs = handleSong(seedSong, currentQueue)
 
                     if (matchedSongs.isEmpty()) {
-                        _lastRefillSummary.value = "No Navidrome matches found for '${seedSong.title}'"
                         Log.w(TAG, "No Navidrome matches found for '${seedSong.title}'")
                         return@withLock
                     }
@@ -117,18 +116,19 @@ object SmartAutoplayManager {
                         recentlyRecommendedIds.add(song.id)
                         trimHistory(recentlyRecommendedIds, MAX_RECENT_HISTORY)
                     }
-                    if (accepted.isNotEmpty() && _isSaveToPlaylistEnabled.value) {
-                        try {
-                            saveRecommendationsToPlaylist(seedSong, accepted)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Queue succeeded but playlist save failed: ${e.message}", e)
-                            _lastRefillSummary.value = "Queued ${accepted.size} songs; playlist save failed: ${e.message}"
-                        }
-                    }
                     _lastRefillSummary.value = if (accepted.isNotEmpty()) {
                         "Queued ${accepted.size} songs based on '${seedSong.title}'"
                     } else {
                         "Found ${matchedSongs.size} matches, but player accepted 0 new tracks"
+                    }
+                    if (accepted.isNotEmpty() && _isSaveToPlaylistEnabled.value) {
+                        try {
+                            saveRecommendationsToPlaylist(seedSong, accepted)
+                            _lastRefillSummary.value = "Queued ${accepted.size} songs and saved them to Navidrome playlist."
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Queue succeeded but playlist save failed: ${e.message}", e)
+                            _lastRefillSummary.value = "Queued ${accepted.size} songs; playlist save failed: ${e.message}"
+                        }
                     }
                     Log.i(TAG, "Candidates=${matchedSongs.size}, acceptedByPlayer=${accepted.size}")
                 } catch (e: Exception) {
@@ -155,7 +155,7 @@ object SmartAutoplayManager {
 
         val matched = mutableListOf<Song>()
 
-        // NewPipe exposes YouTube related/watch-page candidates. Match them to
+        // YouTube Music radio candidates are matched against Navidrome. Match them to
         // the user's own Navidrome catalogue before adding anything to the queue.
         _lastRefillSummary.value = "Requesting YouTube Music radio…"
         val recommendations = try {
@@ -193,6 +193,7 @@ object SmartAutoplayManager {
             }
         }
 
+        _lastRefillSummary.value = "Matched ${matched.size} Navidrome tracks from ${recommendations.size} YouTube Music candidates."
         Log.i(TAG, "Exact Navidrome title matching produced ${matched.size} unique tracks")
         return matched
     }
