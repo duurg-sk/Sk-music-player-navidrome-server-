@@ -9,9 +9,9 @@ import java.util.Locale
  * ignore spaces for a second pass, and use conservative fuzzy matching.
  */
 object TitleNormalizer {
-    private val bracketed = Regex("""\\([^)]*\\)|\\[[^\\]]*\\]|\\{[^}]*\\}""")
-    private val dashSuffix = Regex("""\\s[-–—:|]\\s""")
-    private val featuring = Regex("""\\b(?:feat|ft|featuring)\\b\\.?""", RegexOption.IGNORE_CASE)
+    private val bracketed = Regex("""\([^)]*\)|\[[^\]]*\]|\{[^}]*\}""")
+    private val dashSuffix = Regex("""\s[-–—:|]\s""")
+    private val featuring = Regex("""\b(?:feat|ft|featuring)\b\.?""", RegexOption.IGNORE_CASE)
 
     fun cleanTitle(title: String?): String {
         if (title.isNullOrBlank()) return ""
@@ -29,7 +29,7 @@ object TitleNormalizer {
         return value.map { if (it.isLetterOrDigit()) it else ' ' }
             .joinToString("")
             .trim()
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
     }
 
     fun compactTitle(title: String?): String = cleanTitle(title).replace(" ", "")
