@@ -59,6 +59,7 @@ object PlayerManager {
                 delay(10_000L)
                 val controller = mediaController ?: continue
                 if (!controller.isPlaying) continue
+                syncQueueFromController()
                 val queue = _state.value.queue
                 val index = controller.currentMediaItemIndex
                 val song = queue.getOrNull(index) ?: _state.value.currentSong
@@ -83,6 +84,10 @@ object PlayerManager {
 
     private fun setupListener() {
         mediaController?.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                syncQueueFromController()
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
             }
@@ -155,6 +160,7 @@ object PlayerManager {
             CacheManager.getPlaybackUri(s.id)
         }
         return MediaItem.Builder()
+            .setMediaId(s.id)
             .setUri(uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
@@ -273,29 +279,70 @@ object PlayerManager {
         }
     }
 
-    /** Atomically append only Navidrome recommendations and report what the player accepted. */
+    /**
+     * Append Navidrome tracks to the actual Media3 timeline, then rebuild the
+     * UI queue from that timeline. The controller timeline is the source of truth.
+     */
     fun addAutoplaySongs(songs: List<Song>): List<Song> {
-        val controller = mediaController
-        if (controller == null) {
-            Log.e("PlayerManager", "Auto-queue append rejected: MediaController is not connected")
+        val controller = mediaController ?: run {
+            Log.e("PlayerManager", "Auto-queue rejected: MediaController is not connected")
             return emptyList()
         }
-        val currentQueue = _state.value.queue
-        val existingIds = currentQueue.mapTo(HashSet()) { it.id }
+        syncQueueFromController()
+        val stateQueue = _state.value.queue
+        val controllerIds = (0 until controller.mediaItemCount)
+            .mapNotNull { controller.getMediaItemAt(it).mediaId.takeIf(String::isNotBlank) }
+            .toSet()
+        val existingIds = controllerIds + stateQueue.map { it.id }
         val additions = songs.filter { !it.isYoutube && it.id !in existingIds }
         if (additions.isEmpty()) {
-            Log.w("PlayerManager", "Auto-queue append: all candidates already exist or are not Navidrome tracks")
+            Log.w("PlayerManager", "Auto-queue rejected: no new Navidrome tracks")
             return emptyList()
         }
+
+        val beforeCount = controller.mediaItemCount
+        val accepted = mutableListOf<Song>()
         try {
-            additions.forEach { controller.addMediaItem(buildMediaItem(it)) }
-            _state.value = _state.value.copy(queue = currentQueue + additions)
-            Log.i("PlayerManager", "Auto-queue accepted ${additions.size} tracks; player mediaItemCount=${controller.mediaItemCount}")
-            return additions
+            additions.forEach { song ->
+                controller.addMediaItem(buildMediaItem(song))
+                if (controller.mediaItemCount > beforeCount + accepted.size) {
+                    accepted.add(song)
+                }
+            }
+            syncQueueFromController()
+            val insertedIds = (beforeCount until controller.mediaItemCount)
+                .map { controller.getMediaItemAt(it).mediaId }.toSet()
+            val confirmed = accepted.filter { it.id in insertedIds }
+            Log.i("PlayerManager", "Auto-queue confirmed \${confirmed.size}/\${additions.size}; timeline=\${controller.mediaItemCount}, state=\${_state.value.queue.size}")
+            return confirmed
         } catch (e: Exception) {
-            Log.e("PlayerManager", "Media3 rejected auto-queue additions: ${e.message}", e)
-            return emptyList()
+            syncQueueFromController()
+            Log.e("PlayerManager", "Auto-queue insertion failed after \${accepted.size} accepted: \${e.message}", e)
+            return accepted
         }
+    }
+
+    private fun syncQueueFromController() {
+        val controller = mediaController ?: return
+        val knownSongs = _state.value.queue.associateBy { it.id }.toMutableMap()
+        _state.value.currentSong?.let { knownSongs[it.id] = it }
+        val synchronized = (0 until controller.mediaItemCount).mapNotNull { index ->
+            val item = controller.getMediaItemAt(index)
+            val id = item.mediaId
+            if (id.isBlank()) return@mapNotNull null
+            knownSongs[id] ?: Song(
+                id = id,
+                title = item.mediaMetadata.title?.toString().orEmpty(),
+                artist = item.mediaMetadata.artist?.toString()
+            )
+        }
+        val index = controller.currentMediaItemIndex
+        val current = synchronized.getOrNull(index)
+        _state.value = _state.value.copy(
+            queue = synchronized,
+            currentIndex = index.coerceAtLeast(0),
+            currentSong = current ?: _state.value.currentSong
+        )
     }
 
     fun addToQueue(song: Song) {
