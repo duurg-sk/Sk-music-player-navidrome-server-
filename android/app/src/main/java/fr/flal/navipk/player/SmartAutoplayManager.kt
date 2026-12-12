@@ -160,32 +160,9 @@ object SmartAutoplayManager {
             addAll(recentlyRecommendedIds)
         }
 
-        // 1. Fetch recommendations from YouTube Music provider
-        val recommendations = YoutubeClient.getRecommendations(seedTitle, seedArtist)
-        Log.d(TAG, "Retrieved ${recommendations.size} YouTube recommendation candidates for '$seedTitle'")
-
-        for (candidate in recommendations) {
-            if (matched.size >= MAX_RECOMMENDATIONS_BATCH) break
-
-            // Match candidate against Navidrome catalogue
-            val result = NavidromeCatalogIndex.searchNavidrome(
-                title = candidate.title,
-                artist = candidate.artist,
-                duration = candidate.duration
-            ) ?: continue
-
-            // Ensure not a duplicate and not a YouTube URL
-            if (result.isYoutube || result.id in seenIds) {
-                continue
-            }
-
-            seenIds.add(result.id)
-            matched.add(result)
-        }
-
-        // 2. Fallback: if YouTube recommendations yielded no library matches,
-        // use Subsonic getSimilarSongs2 or artist tracks
-        if (matched.isEmpty() && !seedSong.isYoutube) {
+        // 1. Prefer Navidrome's own similarity endpoint for library tracks.
+        // This avoids making queue refill depend on YouTube/NewPipe availability.
+        if (!seedSong.isYoutube) {
             try {
                 val similarRes = SubsonicClient.getApi().getSimilarSongs2(seedSong.id, 30)
                 val similar = similarRes.subsonicResponse.similarSongs2?.song ?: emptyList()
@@ -195,8 +172,31 @@ object SmartAutoplayManager {
                     seenIds.add(song.id)
                     matched.add(song)
                 }
+                Log.d(TAG, "Navidrome similarity returned ${similar.size} tracks; queued candidates: ${matched.size}")
             } catch (e: Exception) {
-                Log.d(TAG, "Subsonic getSimilarSongs2 fallback: ${e.message}")
+                Log.w(TAG, "Navidrome getSimilarSongs2 failed for '$seedTitle': ${e.message}", e)
+            }
+        }
+
+        // 2. Top up (or provide the fallback for YouTube seed tracks) with YouTube
+        // recommendations matched back to real songs in the Navidrome library.
+        if (matched.size < MAX_RECOMMENDATIONS_BATCH) {
+            val recommendations = YoutubeClient.getRecommendations(seedTitle, seedArtist)
+            Log.d(TAG, "Retrieved ${recommendations.size} YouTube recommendation candidates for '$seedTitle'")
+
+            for (candidate in recommendations) {
+                if (matched.size >= MAX_RECOMMENDATIONS_BATCH) break
+
+                val result = NavidromeCatalogIndex.searchNavidrome(
+                    title = candidate.title,
+                    artist = candidate.artist,
+                    duration = candidate.duration
+                ) ?: continue
+
+                if (result.isYoutube || result.id in seenIds) continue
+
+                seenIds.add(result.id)
+                matched.add(result)
             }
         }
 
