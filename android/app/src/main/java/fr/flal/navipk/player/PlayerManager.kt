@@ -273,6 +273,31 @@ object PlayerManager {
         }
     }
 
+    /** Atomically append only Navidrome recommendations and report what the player accepted. */
+    fun addAutoplaySongs(songs: List<Song>): List<Song> {
+        val controller = mediaController
+        if (controller == null) {
+            Log.e("PlayerManager", "Auto-queue append rejected: MediaController is not connected")
+            return emptyList()
+        }
+        val currentQueue = _state.value.queue
+        val existingIds = currentQueue.mapTo(HashSet()) { it.id }
+        val additions = songs.filter { !it.isYoutube && it.id !in existingIds }
+        if (additions.isEmpty()) {
+            Log.w("PlayerManager", "Auto-queue append: all candidates already exist or are not Navidrome tracks")
+            return emptyList()
+        }
+        try {
+            additions.forEach { controller.addMediaItem(buildMediaItem(it)) }
+            _state.value = _state.value.copy(queue = currentQueue + additions)
+            Log.i("PlayerManager", "Auto-queue accepted ${additions.size} tracks; player mediaItemCount=${controller.mediaItemCount}")
+            return additions
+        } catch (e: Exception) {
+            Log.e("PlayerManager", "Media3 rejected auto-queue additions: ${e.message}", e)
+            return emptyList()
+        }
+    }
+
     fun addToQueue(song: Song) {
         val controller = mediaController ?: return
         val currentQueue = _state.value.queue.toMutableList()
