@@ -117,6 +117,14 @@ object SmartAutoplayManager {
                         recentlyRecommendedIds.add(song.id)
                         trimHistory(recentlyRecommendedIds, MAX_RECENT_HISTORY)
                     }
+                    if (accepted.isNotEmpty() && _isSaveToPlaylistEnabled.value) {
+                        try {
+                            saveRecommendationsToPlaylist(seedSong, accepted)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Queue succeeded but playlist save failed: ${e.message}", e)
+                            _lastRefillSummary.value = "Queued ${accepted.size} songs; playlist save failed: ${e.message}"
+                        }
+                    }
                     _lastRefillSummary.value = if (accepted.isNotEmpty()) {
                         "Queued ${accepted.size} songs based on '${seedSong.title}'"
                     } else {
@@ -153,8 +161,8 @@ object SmartAutoplayManager {
         val recommendations = try {
             YoutubeClient.getRecommendations(seedSong.title, seedSong.artist.orEmpty())
         } catch (e: Exception) {
-            _lastRefillSummary.value = "YouTube Music request failed: \${e.message ?: "unknown error"}"
-            Log.e(TAG, "Recommendation fetch failed for seed: \${e.message}", e)
+            _lastRefillSummary.value = "YouTube Music request failed: ${e.message ?: "unknown error"}"
+            Log.e(TAG, "Recommendation fetch failed for seed: ${e.message}", e)
             throw e
         }
         _lastRefillSummary.value = "Received ${recommendations.size} YouTube Music candidates; matching Navidrome library…"
@@ -191,14 +199,14 @@ object SmartAutoplayManager {
 
     private suspend fun saveRecommendationsToPlaylist(seedSong: Song, songs: List<Song>) {
         val api = SubsonicClient.getApi()
-        val playlistName = "\${seedSong.title} yt recommend"
+        val playlistName = "${seedSong.title} yt recommend"
         val existing = api.getPlaylists().subsonicResponse.playlists?.playlist
             .orEmpty().firstOrNull { it.name.equals(playlistName, ignoreCase = true) }
         val playlistId = existing?.id
             ?: api.createPlaylist(playlistName).subsonicResponse.playlist?.id
             ?: throw IllegalStateException("Navidrome did not return the created playlist ID")
         songs.forEach { api.updatePlaylist(playlistId, it.id) }
-        Log.i(TAG, "Saved \${songs.size} recommendations to playlist '$playlistName'")
+        Log.i(TAG, "Saved ${songs.size} recommendations to playlist '$playlistName'")
     }
 
     fun recordPlayed(songId: String) {
