@@ -129,8 +129,6 @@ object YoutubeClient {
             } ?: throw IllegalStateException("YouTube Music search did not return a sufficiently close seed song")
 
             val videoId = seed.videoId
-            val clientVersion = "1." + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
-                .format(java.util.Date()) + ".01.00"
             val body = JSONObject()
                 .put("enablePersistentPlaylistPanel", true)
                 .put("isAudioOnly", true)
@@ -138,12 +136,7 @@ object YoutubeClient {
                 .put("videoId", videoId)
                 .put("playlistId", "RDAMVM$videoId")
                 .put("params", "wAEB")
-                .put("context", JSONObject().put("client", JSONObject()
-                    .put("clientName", "WEB_REMIX")
-                    .put("clientVersion", clientVersion)
-                    .put("hl", "en")
-                    .put("gl", "IN")
-                ).put("user", JSONObject()))
+                .put("context", context)
 
             val request = Request.Builder()
                 .url("https://music.youtube.com/youtubei/v1/next?alt=json&key=$YTM_API_KEY")
@@ -190,12 +183,41 @@ object YoutubeClient {
                 if (results.size >= 100) break
             }
 
-            Log.i(TAG, "YouTube Music radio returned ${results.size} tracks for seed '${seed.name}' ($videoId)")
+            Log.i(TAG, "YouTube Music radio returned ${results.size} tracks for seed '${seed.title}' ($videoId)")
             if (results.isEmpty()) {
                 throw IllegalStateException("YouTube Music watch playlist contained no parseable tracks")
             }
             results.values.toList()
         }
+
+    private fun columnText(columns: JSONArray, index: Int): String {
+        val column = columns.optJSONObject(index)
+            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+            ?.optJSONObject("text") ?: return ""
+        val runs = column.optJSONArray("runs") ?: return column.optString("simpleText")
+        return (0 until runs.length()).mapNotNull { runs.optJSONObject(it)?.optString("text") }
+            .joinToString("")
+    }
+
+    private fun findStringValue(value: Any?, key: String): String {
+        when (value) {
+            is JSONObject -> {
+                if (value.has(key) && value.opt(key) is String) return value.optString(key)
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val found = findStringValue(value.opt(keys.next()), key)
+                    if (found.isNotBlank()) return found
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until value.length()) {
+                    val found = findStringValue(value.opt(i), key)
+                    if (found.isNotBlank()) return found
+                }
+            }
+        }
+        return ""
+    }
 
     private fun extractVideoId(url: String): String {
         val uri = android.net.Uri.parse(url)
