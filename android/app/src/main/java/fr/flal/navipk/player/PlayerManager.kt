@@ -192,6 +192,9 @@ object PlayerManager {
                         isShuffled = isShuffled,
                         isLoadingYoutube = false
                     )
+                    // The media transition callback can fire before PlayerState is updated.
+                    // Notify autoplay again now that the authoritative queue is available.
+                    SmartAutoplayManager.onTrackChanged(song, queue, startIndex)
 
                     // Resolve remaining YouTube songs in background
                     val remaining = queue.filterIndexed { i, s ->
@@ -220,6 +223,8 @@ object PlayerManager {
                 isPlaying = true,
                 isShuffled = isShuffled
             )
+            // Also evaluate short queues immediately after state is synchronized.
+            SmartAutoplayManager.onTrackChanged(song, queue, startIndex)
         }
     }
 
