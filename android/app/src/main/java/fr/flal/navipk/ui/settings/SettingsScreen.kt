@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.data.PreferencesManager
 import fr.flal.navipk.player.SmartAutoplayManager
+import fr.flal.navipk.player.PlayerManager
 import fr.flal.navipk.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -29,6 +30,8 @@ fun SettingsScreen(
     onLogout: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val refillStatus by SmartAutoplayManager.lastRefillSummary.collectAsState()
+    val isRefilling by SmartAutoplayManager.isFetchingAutoplay.collectAsState()
     var isTestingConnection by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var testSuccess by remember { mutableStateOf<Boolean?>(null) }
@@ -164,6 +167,26 @@ fun SettingsScreen(
                         SmartAutoplayManager.setAutoplayEnabled(it)
                     }
                 )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Text("Autoplay diagnostics", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+            Text(
+                text = refillStatus ?: "No refill has been attempted in this session.",
+                fontSize = 12.sp,
+                color = TextSecondary
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { PlayerManager.requestAutoplayRefill() },
+                enabled = !isRefilling,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (isRefilling) {
+                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text("Run Smart Autoplay test now")
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = SkCardBorder)

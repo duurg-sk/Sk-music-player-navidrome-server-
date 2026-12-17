@@ -17,18 +17,15 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * SmartAutoplayManager migrates the Symfonium-style Python auto-queue recommendation
- * logic directly into the native Android app.
+ * Automatic queue refill based on the user's Python workflow:
+ * 1. Start from the currently playing Navidrome song.
+ * 2. Fetch recommendation candidates.
+ * 3. Match candidates against the signed-in Navidrome library.
+ * 4. Exclude the current song, tracks already queued, and recently played/recommended IDs.
+ * 5. Append only real Navidrome tracks to the Media3 queue.
  *
- * Core Workflow:
- * 1. Checks current playback state (when remaining queue tracks <= QUEUE_REFILL_THRESHOLD).
- * 2. Formulates query from seed song: (title, artist).
- * 3. Retrieves up to 50 YouTube Music recommendations / watch playlist tracks.
- * 4. Normalizes titles (Unicode NFKC, bracketed strip, non-word strip, casefold) matching Python reference.
- * 5. Matches candidates against the Navidrome library catalogue (using normalized title primary, artist & duration secondary).
- * 6. Enforces deduplication: excludes current song, existing queue tracks, and 60-track recent history.
- * 7. Queues ONLY confirmed Navidrome tracks with stable IDs (never YouTube audio).
- * 8. Optionally saves recommendation batches to playlist "{title} yt recommend" (reusing existing playlist).
+ * Navidrome credentials are supplied by SubsonicClient, which is configured from
+ * the credentials saved at app login. No second login or password prompt is used.
  */
 object SmartAutoplayManager {
     private const val TAG = "SmartAutoplayManager"
@@ -39,7 +36,6 @@ object SmartAutoplayManager {
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private val mutex = Mutex()
 
-    // State flows
     private val _isAutoplayEnabled = MutableStateFlow(true)
     val isAutoplayEnabled: StateFlow<Boolean> = _isAutoplayEnabled.asStateFlow()
 
@@ -55,7 +51,6 @@ object SmartAutoplayManager {
     private val _lastRefillSummary = MutableStateFlow<String?>(null)
     val lastRefillSummary: StateFlow<String?> = _lastRefillSummary.asStateFlow()
 
-    // Deduplication history
     private val recentlyRecommendedIds = LinkedHashSet<String>()
     private val playedHistoryIds = LinkedHashSet<String>()
 
@@ -74,65 +69,72 @@ object SmartAutoplayManager {
     }
 
     fun setSaveToPlaylistEnabled(enabled: Boolean) {
+        // Kept for compatibility with the existing settings screen.
         _isSaveToPlaylistEnabled.value = enabled
     }
 
-    /**
-     * Called by PlayerManager when current track changes or queue progresses.
-     */
+    /** Called whenever the active track changes. */
     fun onTrackChanged(currentSong: Song?, queue: List<Song>, currentIndex: Int) {
         if (currentSong == null) return
         recordPlayed(currentSong.id)
 
         if (!_isAutoplayEnabled.value || !_isAutoQueueAdditionsAllowed.value) {
+            Log.d(TAG, "Auto queue disabled: autoplay=${_isAutoplayEnabled.value}, additions=${_isAutoQueueAdditionsAllowed.value}")
             return
         }
 
         val remainingAhead = (queue.size - 1) - currentIndex
+        Log.d(TAG, "Track changed: '${currentSong.title}', queueSize=${queue.size}, index=$currentIndex, remainingAhead=$remainingAhead")
         if (remainingAhead <= QUEUE_REFILL_THRESHOLD) {
             triggerRefill(currentSong, queue)
         }
     }
 
-    /**
-     * Triggers a recommendation refill based on the seed song and current queue.
-     */
     fun triggerRefill(seedSong: Song, currentQueue: List<Song>) {
+        if (!_isAutoplayEnabled.value || !_isAutoQueueAdditionsAllowed.value) return
         if (_isFetchingAutoplay.value) return
 
         scope.launch(Dispatchers.IO) {
             mutex.withLock {
                 if (_isFetchingAutoplay.value) return@withLock
                 _isFetchingAutoplay.value = true
-
                 try {
+                    _lastRefillSummary.value = "Fetching YouTube Music radio…"
+                    Log.i(TAG, "Starting refill for '${seedSong.title}' with ${currentQueue.size} queue entries")
                     val matchedSongs = handleSong(seedSong, currentQueue)
 
-                    if (matchedSongs.isNotEmpty()) {
-                        Log.d(TAG, "Queueing ${matchedSongs.size} Navidrome tracks for seed '${seedSong.title}'")
-
-                        // Add to playback queue on Main thread (Media3 requirement)
-                        withContext(Dispatchers.Main) {
-                            for (song in matchedSongs) {
-                                recentlyRecommendedIds.add(song.id)
-                                trimHistory(recentlyRecommendedIds, MAX_RECENT_HISTORY)
-                                PlayerManager.addToQueue(song)
-                            }
-                        }
-
-                        // Optional playlist persistence: f"{title} yt recommend"
-                        if (_isSaveToPlaylistEnabled.value) {
-                            saveRecommendationsToPlaylist(seedSong.title, matchedSongs)
-                        }
-
-                        _lastRefillSummary.value = "Queued ${matchedSongs.size} songs from '${seedSong.title}'"
-                    } else {
-                        Log.d(TAG, "No matching library songs found for '${seedSong.title}'")
-                        _lastRefillSummary.value = "No unqueued library matches for '${seedSong.title}'"
+                    if (matchedSongs.isEmpty()) {
+                        Log.w(TAG, "No Navidrome matches found for '${seedSong.title}'")
+                        return@withLock
                     }
+
+                    // PlayerManager owns the Media3 controller; append on Main.
+                    val accepted = withContext(Dispatchers.Main) {
+                        PlayerManager.addAutoplaySongs(matchedSongs)
+                    }
+                    accepted.forEach { song ->
+                        recentlyRecommendedIds.add(song.id)
+                        trimHistory(recentlyRecommendedIds, MAX_RECENT_HISTORY)
+                    }
+                    _lastRefillSummary.value = if (accepted.isNotEmpty()) {
+                        "Queued ${accepted.size} songs based on '${seedSong.title}'"
+                    } else {
+                        "Found ${matchedSongs.size} matches, but player accepted 0 new tracks"
+                    }
+                    if (accepted.isNotEmpty() && _isSaveToPlaylistEnabled.value) {
+                        try {
+                            saveRecommendationsToPlaylist(seedSong, accepted)
+                            _lastRefillSummary.value = "Queued ${accepted.size} songs and saved them to Navidrome playlist."
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Queue succeeded but playlist save failed: ${e.message}", e)
+                            _lastRefillSummary.value = "Queued ${accepted.size} songs; playlist save failed: ${e.message}"
+                        }
+                    }
+                    Log.i(TAG, "Candidates=${matchedSongs.size}, acceptedByPlayer=${accepted.size}")
                 } catch (e: Exception) {
-                    Log.e(TAG, "Refill error: ${e.message}", e)
-                    _lastRefillSummary.value = "Auto-queue error: ${e.message}"
+                    Log.e(TAG, "Auto-queue refill failed: ${e.message}", e)
+                    val errorMessage = e.message ?: "unknown error"
+                    _lastRefillSummary.value = "Auto-queue error: $errorMessage"
                 } finally {
                     _isFetchingAutoplay.value = false
                 }
@@ -141,18 +143,10 @@ object SmartAutoplayManager {
     }
 
     /**
-     * Native port of Python handle_song(song):
-     * 1. Extracts seed title and artist.
-     * 2. Calls YouTube recommendations (get_recommendations).
-     * 3. For each candidate, searches Navidrome (search_navidrome).
-     * 4. Enforces seen_ids, excluding current song, queue tracks, and recent history.
-     * 5. Returns confident Navidrome library matches.
+     * Equivalent to Python handle_song(): obtain recommendations, resolve each
+     * recommendation to a library item, and return only unique Navidrome songs.
      */
     suspend fun handleSong(seedSong: Song, currentQueue: List<Song>): List<Song> {
-        val seedTitle = seedSong.title
-        val seedArtist = seedSong.artist ?: ""
-
-        val matched = mutableListOf<Song>()
         val seenIds = HashSet<String>().apply {
             add(seedSong.id)
             addAll(currentQueue.map { it.id })
@@ -160,78 +154,67 @@ object SmartAutoplayManager {
             addAll(recentlyRecommendedIds)
         }
 
-        // 1. Fetch recommendations from YouTube Music provider
-        val recommendations = YoutubeClient.getRecommendations(seedTitle, seedArtist)
-        Log.d(TAG, "Retrieved ${recommendations.size} YouTube recommendation candidates for '$seedTitle'")
+        val matched = mutableListOf<Song>()
 
-        for (candidate in recommendations) {
+        // YouTube Music radio candidates are matched against Navidrome. Match them to
+        // the user's own Navidrome catalogue before adding anything to the queue.
+        _lastRefillSummary.value = "Requesting YouTube Music radio…"
+        val recommendations = try {
+            YoutubeClient.getRecommendations(seedSong.title, seedSong.artist.orEmpty())
+        } catch (e: Exception) {
+            _lastRefillSummary.value = "YouTube Music request failed: ${e.message ?: "unknown error"}"
+            Log.e(TAG, "Recommendation fetch failed for seed: ${e.message}", e)
+            throw e
+        }
+        _lastRefillSummary.value = "Received ${recommendations.size} YouTube Music candidates; matching Navidrome library…"
+        Log.i(TAG, "Received ${recommendations.size} recommendation candidates for '${seedSong.title}'")
+
+        for ((index, candidate) in recommendations.withIndex()) {
             if (matched.size >= MAX_RECOMMENDATIONS_BATCH) break
-
-            // Match candidate against Navidrome catalogue
-            val result = NavidromeCatalogIndex.searchNavidrome(
-                title = candidate.title,
-                artist = candidate.artist,
-                duration = candidate.duration
-            ) ?: continue
-
-            // Ensure not a duplicate and not a YouTube URL
-            if (result.isYoutube || result.id in seenIds) {
-                continue
-            }
-
-            seenIds.add(result.id)
-            matched.add(result)
-        }
-
-        // 2. Fallback: if YouTube recommendations yielded no library matches,
-        // use Subsonic getSimilarSongs2 or artist tracks
-        if (matched.isEmpty() && !seedSong.isYoutube) {
             try {
-                val similarRes = SubsonicClient.getApi().getSimilarSongs2(seedSong.id, 30)
-                val similar = similarRes.subsonicResponse.similarSongs2?.song ?: emptyList()
-                val vetted = similar.filter { !it.isYoutube && it.id !in seenIds }
-
-                for (song in vetted.take(MAX_RECOMMENDATIONS_BATCH)) {
-                    seenIds.add(song.id)
-                    matched.add(song)
+                val result = NavidromeCatalogIndex.searchNavidrome(
+                    title = candidate.title,
+                    artist = candidate.artist,
+                    duration = candidate.duration
+                )
+                if (result == null) {
+                    Log.d(TAG, "Candidate ${index + 1} not in Navidrome: '${candidate.title}'")
+                    continue
                 }
+                if (result.isYoutube || result.id in seenIds) {
+                    Log.d(TAG, "Candidate skipped (YouTube/duplicate/already played): '${result.title}'")
+                    continue
+                }
+
+                seenIds.add(result.id)
+                matched.add(result)
+                Log.d(TAG, "Matched candidate: '${candidate.title}' -> '${result.title}' by ${result.artist}")
             } catch (e: Exception) {
-                Log.d(TAG, "Subsonic getSimilarSongs2 fallback: ${e.message}")
+                Log.w(TAG, "Failed matching candidate '${candidate.title}': ${e.message}", e)
             }
         }
 
+        _lastRefillSummary.value = "Matched ${matched.size} Navidrome tracks from ${recommendations.size} YouTube Music candidates."
+        Log.i(TAG, "Exact Navidrome title matching produced ${matched.size} unique tracks")
         return matched
     }
 
-    /**
-     * Port of Python playlist behavior:
-     * Saves recommendations to playlist named f"{title} yt recommend",
-     * reusing existing playlist if one already exists.
-     */
-    private suspend fun saveRecommendationsToPlaylist(seedTitle: String, matchedSongs: List<Song>) {
-        try {
-            val playlistName = "$seedTitle yt recommend"
-            val playlistsRes = SubsonicClient.getApi().getPlaylists()
-            val existingList = playlistsRes.subsonicResponse.playlists?.playlist ?: emptyList()
-
-            var playlistId = existingList.firstOrNull { it.name.equals(playlistName, ignoreCase = true) }?.id
-
-            if (playlistId == null) {
-                val createRes = SubsonicClient.getApi().createPlaylist(name = playlistName)
-                playlistId = createRes.subsonicResponse.playlist?.id
-            }
-
-            if (playlistId != null) {
-                for (song in matchedSongs) {
-                    try {
-                        SubsonicClient.getApi().updatePlaylist(playlistId = playlistId, songIdToAdd = song.id)
-                    } catch (_: Exception) {}
-                }
-                Log.d(TAG, "Updated playlist '$playlistName' with ${matchedSongs.size} tracks")
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Error updating playlist: ${e.message}")
+    private suspend fun saveRecommendationsToPlaylist(seedSong: Song, songs: List<Song>) {
+        val api = SubsonicClient.getApi()
+        val playlistName = "${seedSong.title} yt recommend"
+        val existing = api.getPlaylists().subsonicResponse.playlists?.playlist
+            .orEmpty().firstOrNull { it.name.equals(playlistName, ignoreCase = true) }
+        val playlistId = existing?.id ?: run {
+            api.createPlaylist(playlistName)
+            api.getPlaylists().subsonicResponse.playlists?.playlist
+                .orEmpty().firstOrNull { it.name.equals(playlistName, ignoreCase = true) }?.id
+                ?: throw IllegalStateException("Navidrome did not return the created playlist")
         }
+        val alreadySaved = api.getPlaylist(playlistId).subsonicResponse.playlist?.entry
+            .orEmpty().map { it.id }.toSet()
+        val toSave = songs.filterNot { it.id in alreadySaved }
+        toSave.forEach { api.updatePlaylist(playlistId, it.id) }
+        Log.i(TAG, "Saved ${toSave.size} new recommendations to playlist '$playlistName'")
     }
 
     fun recordPlayed(songId: String) {
@@ -241,8 +224,7 @@ object SmartAutoplayManager {
 
     private fun trimHistory(set: LinkedHashSet<String>, max: Int) {
         while (set.size > max) {
-            val first = set.iterator().next()
-            set.remove(first)
+            set.remove(set.iterator().next())
         }
     }
 }

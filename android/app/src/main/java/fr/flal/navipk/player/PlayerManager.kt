@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class PlayerState(
     val currentSong: Song? = null,
@@ -47,6 +49,26 @@ object PlayerManager {
 
     private var originalQueue: List<Song> = emptyList()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    @Volatile private var autoplayMonitorStarted = false
+
+    /** Poll like the Python reference script; player callbacks alone are not reliable enough. */
+    private fun startAutoplayMonitor() {
+        if (autoplayMonitorStarted) return
+        autoplayMonitorStarted = true
+        scope.launch {
+            while (true) {
+                delay(10_000L)
+                val controller = mediaController ?: continue
+                if (!controller.isPlaying) continue
+                syncQueueFromController()
+                val queue = _state.value.queue
+                val index = controller.currentMediaItemIndex
+                val song = queue.getOrNull(index) ?: _state.value.currentSong
+                Log.d("PlayerManager", "Autoplay poll: playing=${song?.title}, controllerCount=${controller.mediaItemCount}, stateCount=${queue.size}, index=$index")
+                SmartAutoplayManager.onTrackChanged(song, queue, index)
+            }
+        }
+    }
 
     fun connect(context: Context) {
         val sessionToken = SessionToken(
@@ -57,11 +79,16 @@ object PlayerManager {
         controllerFuture.addListener({
             mediaController = controllerFuture.get()
             setupListener()
+            startAutoplayMonitor()
         }, MoreExecutors.directExecutor())
     }
 
     private fun setupListener() {
         mediaController?.addListener(object : Player.Listener {
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                syncQueueFromController()
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
             }
@@ -93,6 +120,7 @@ object PlayerManager {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                syncQueueFromController()
                 val index = mediaController?.currentMediaItemIndex ?: 0
                 val queue = _state.value.queue
                 val song = if (index in queue.indices) queue[index] else null
@@ -134,6 +162,7 @@ object PlayerManager {
             CacheManager.getPlaybackUri(s.id)
         }
         return MediaItem.Builder()
+            .setMediaId(s.id)
             .setUri(uri)
             .setMediaMetadata(
                 MediaMetadata.Builder()
@@ -192,6 +221,9 @@ object PlayerManager {
                         isShuffled = isShuffled,
                         isLoadingYoutube = false
                     )
+                    // The media transition callback can fire before PlayerState is updated.
+                    // Notify autoplay again now that the authoritative queue is available.
+                    SmartAutoplayManager.onTrackChanged(song, queue, startIndex)
 
                     // Resolve remaining YouTube songs in background
                     val remaining = queue.filterIndexed { i, s ->
@@ -220,6 +252,8 @@ object PlayerManager {
                 isPlaying = true,
                 isShuffled = isShuffled
             )
+            // Also evaluate short queues immediately after state is synchronized.
+            SmartAutoplayManager.onTrackChanged(song, queue, startIndex)
         }
     }
 
@@ -245,6 +279,83 @@ object PlayerManager {
             currentQueue.add(insertIndex, song)
             _state.value = _state.value.copy(queue = currentQueue)
         }
+    }
+
+    /**
+     * Append Navidrome tracks to the actual Media3 timeline, then rebuild the
+     * UI queue from that timeline. The controller timeline is the source of truth.
+     */
+    suspend fun addAutoplaySongs(songs: List<Song>): List<Song> {
+        val controller = mediaController ?: run {
+            Log.e("PlayerManager", "Auto-queue rejected: MediaController is not connected")
+            return emptyList()
+        }
+        syncQueueFromController()
+        val stateQueue = _state.value.queue
+        val controllerIds = (0 until controller.mediaItemCount)
+            .mapNotNull { controller.getMediaItemAt(it).mediaId.takeIf(String::isNotBlank) }
+            .toSet()
+        val existingIds = controllerIds + stateQueue.map { it.id }
+        val additions = songs.filter { !it.isYoutube && it.id !in existingIds }
+        if (additions.isEmpty()) {
+            Log.w("PlayerManager", "Auto-queue rejected: no new Navidrome tracks")
+            return emptyList()
+        }
+
+        try {
+            // MediaController commands cross the session boundary; the timeline
+            // callback can arrive after addMediaItems() returns. Verify asynchronously.
+            controller.addMediaItems(additions.map { buildMediaItem(it) })
+            _state.value = _state.value.copy(queue = stateQueue + additions)
+
+            withTimeoutOrNull(3_000L) {
+                while (true) {
+                    syncQueueFromController(additions)
+                    val liveIds = (0 until controller.mediaItemCount)
+                        .map { controller.getMediaItemAt(it).mediaId }.toSet()
+                    if (additions.all { it.id in liveIds }) break
+                    delay(100L)
+                }
+            }
+
+            syncQueueFromController(additions)
+            val liveIds = (0 until controller.mediaItemCount)
+                .map { controller.getMediaItemAt(it).mediaId }.toSet()
+            val confirmed = additions.filter { it.id in liveIds }
+            Log.i("PlayerManager", "Auto-queue confirmed \${confirmed.size}/\${additions.size}; timeline=\${controller.mediaItemCount}, state=\${_state.value.queue.size}")
+            if (confirmed.isEmpty()) {
+                Log.e("PlayerManager", "MediaController timeline did not contain any requested autoplay IDs after timeout")
+            }
+            return confirmed
+        } catch (e: Exception) {
+            syncQueueFromController()
+            Log.e("PlayerManager", "Auto-queue insertion failed: \${e.message}", e)
+            return emptyList()
+        }
+    }
+
+    private fun syncQueueFromController(extraSongs: List<Song> = emptyList()) {
+        val controller = mediaController ?: return
+        val knownSongs = _state.value.queue.associateBy { it.id }.toMutableMap()
+        _state.value.currentSong?.let { knownSongs[it.id] = it }
+        extraSongs.forEach { knownSongs[it.id] = it }
+        val synchronized = (0 until controller.mediaItemCount).mapNotNull { index ->
+            val item = controller.getMediaItemAt(index)
+            val id = item.mediaId
+            if (id.isBlank()) return@mapNotNull null
+            knownSongs[id] ?: Song(
+                id = id,
+                title = item.mediaMetadata.title?.toString().orEmpty(),
+                artist = item.mediaMetadata.artist?.toString()
+            )
+        }
+        val index = controller.currentMediaItemIndex
+        val current = synchronized.getOrNull(index)
+        _state.value = _state.value.copy(
+            queue = synchronized,
+            currentIndex = index.coerceAtLeast(0),
+            currentSong = current ?: _state.value.currentSong
+        )
     }
 
     fun addToQueue(song: Song) {
@@ -377,6 +488,12 @@ object PlayerManager {
 
     fun getDuration(): Long {
         return mediaController?.duration ?: 0L
+    }
+
+    fun requestAutoplayRefill() {
+        val current = _state.value.currentSong ?: return
+        syncQueueFromController()
+        SmartAutoplayManager.triggerRefill(current, _state.value.queue)
     }
 
     fun toggleAutoplay() {

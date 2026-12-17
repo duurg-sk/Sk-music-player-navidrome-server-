@@ -4,6 +4,13 @@ import android.util.Log
 import fr.flal.navipk.api.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
@@ -17,6 +24,12 @@ object YoutubeClient {
     // Cache: videoUrl -> Pair(streamUrl, expiryTimestamp)
     private val streamUrlCache = mutableMapOf<String, Pair<String, Long>>()
     private const val CACHE_DURATION_MS = 4 * 60 * 60 * 1000L // 4 hours
+    private const val YTM_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
+    private val ytmHttp = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(40, TimeUnit.SECONDS)
+        .build()
 
     fun init() {
         NewPipe.init(YoutubeDownloader())
@@ -53,64 +66,211 @@ object YoutubeClient {
      * Retrieves YouTube Music recommendations for a seed song title and artist,
      * replicating the Python YTMusic().get_watch_playlist() logic.
      */
-    suspend fun getRecommendations(title: String, artist: String): List<RecommendationCandidate> = withContext(Dispatchers.IO) {
-        val query = "$title $artist".trim()
-        val results = mutableListOf<RecommendationCandidate>()
+    /**
+     * Mirrors ytmusicapi: search for the seed video, then call the YouTube Music
+     * "next" endpoint with radio params (wAEB) to obtain the actual watch playlist.
+     * NewPipe related videos are deliberately NOT used as recommendations.
+     */
+    suspend fun getRecommendations(title: String, artist: String): List<RecommendationCandidate> =
+        withContext(Dispatchers.IO) {
+            val query = "$title $artist".trim()
+            val context = JSONObject().put("client", JSONObject()
+                .put("clientName", "WEB_REMIX")
+                .put("clientVersion", "1." + java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                    .format(java.util.Date()) + ".01.00")
+                .put("hl", "en")
+                .put("gl", "IN")
+            ).put("user", JSONObject())
 
-        try {
-            val searchExtractor = ServiceList.YouTube.getSearchExtractor(query)
-            searchExtractor.fetchPage()
-            val seedItems = searchExtractor.initialPage.items.filterIsInstance<StreamInfoItem>()
-
-            if (seedItems.isNotEmpty()) {
-                val seedItem = seedItems.first()
-                val seedUrl = seedItem.url
-
-                // Retrieve related tracks / watch playlist items (up to 50)
-                val info = StreamInfo.getInfo(ServiceList.YouTube, seedUrl)
-                val related = info.relatedItems?.filterIsInstance<StreamInfoItem>() ?: emptyList()
-
-                for (item in related.take(50)) {
-                    if (!item.name.isNullOrBlank()) {
-                        results.add(
-                            RecommendationCandidate(
-                                title = item.name,
-                                artist = item.uploaderName ?: "",
-                                duration = item.duration.toInt()
-                            )
-                        )
-                    }
-                }
+            // Equivalent to ytmusicapi.search(query, filter="songs").
+            val searchBody = JSONObject()
+                .put("query", query)
+                .put("params", "EgWKAQIIAWoMEA4QChADEAQQCRAF")
+                .put("context", context)
+            val searchRequest = Request.Builder()
+                .url("https://music.youtube.com/youtubei/v1/search?alt=json&key=$YTM_API_KEY")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36")
+                .header("Origin", "https://music.youtube.com")
+                .header("Referer", "https://music.youtube.com/")
+                .header("Content-Type", "application/json")
+                .post(searchBody.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            val searchResponse = ytmHttp.newCall(searchRequest).execute()
+            val searchText = searchResponse.body?.string().orEmpty()
+            if (!searchResponse.isSuccessful) {
+                throw IllegalStateException("YouTube Music song search returned HTTP ${searchResponse.code}: ${searchText.take(250)}")
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "YouTube recommendation extraction warning: ${e.message}")
+            val searchRoot = JSONObject(searchText)
+            val songRenderers = mutableListOf<JSONObject>()
+            collectRenderers(searchRoot, "musicResponsiveListItemRenderer", songRenderers)
+
+            data class Seed(val videoId: String, val title: String, val artist: String)
+            val seeds = songRenderers.mapNotNull { renderer ->
+                val columns = renderer.optJSONArray("flexColumns") ?: return@mapNotNull null
+                val songTitle = columnText(columns, 0)
+                val songArtist = columnText(columns, 1).substringBefore(" • ").trim()
+                val id = findStringValue(renderer, "videoId")
+                if (songTitle.isBlank() || id.isBlank()) null else Seed(id, songTitle, songArtist)
+            }
+            if (seeds.isEmpty()) {
+                throw IllegalStateException("YouTube Music song search returned no parseable song results for '$query'")
+            }
+            val titleVariants = fr.flal.navipk.player.TitleNormalizer.variants(title)
+            val seed = seeds.firstOrNull { candidate ->
+                fr.flal.navipk.player.TitleNormalizer.variants(candidate.title).any { it in titleVariants }
+            } ?: seeds.maxByOrNull { candidate ->
+                fr.flal.navipk.player.TitleNormalizer.scoreMatch(
+                    title, artist, null, candidate.title, candidate.artist, null
+                )
+            }?.takeIf { candidate ->
+                fr.flal.navipk.player.TitleNormalizer.scoreMatch(
+                    title, artist, null, candidate.title, candidate.artist, null
+                ) >= 0.88
+            } ?: throw IllegalStateException("YouTube Music search did not return a sufficiently close seed song")
+
+            val videoId = seed.videoId
+            val body = JSONObject()
+                .put("enablePersistentPlaylistPanel", true)
+                .put("isAudioOnly", true)
+                .put("tunerSettingValue", "AUTOMIX_SETTING_NORMAL")
+                .put("videoId", videoId)
+                .put("playlistId", "RDAMVM$videoId")
+                .put("params", "wAEB")
+                .put("context", context)
+
+            val request = Request.Builder()
+                .url("https://music.youtube.com/youtubei/v1/next?alt=json&key=$YTM_API_KEY")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36")
+                .header("Origin", "https://music.youtube.com")
+                .header("Referer", "https://music.youtube.com/")
+                .header("Content-Type", "application/json")
+                .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+
+            val response = ytmHttp.newCall(request).execute()
+            val responseText = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw IllegalStateException("YouTube Music returned HTTP ${response.code}: ${responseText.take(300)}")
+            }
+            var pageRoot = JSONObject(responseText)
+            val allRenderers = mutableListOf<JSONObject>()
+            collectRenderers(pageRoot, "playlistPanelVideoRenderer", allRenderers)
+
+            // ytmusicapi.get_watch_playlist(limit=100) follows radio continuations.
+            var continuation = findStringValue(pageRoot, "continuation")
+            var continuationPages = 0
+            while (continuation.isNotBlank() && allRenderers.size < 100 && continuationPages < 5) {
+                val continuationUrl = request.url.newBuilder()
+                    .addQueryParameter("ctoken", continuation)
+                    .addQueryParameter("continuation", continuation)
+                    .build()
+                val continuationRequest = request.newBuilder().url(continuationUrl).build()
+                val continuationResponse = ytmHttp.newCall(continuationRequest).execute()
+                val continuationText = continuationResponse.body?.string().orEmpty()
+                if (!continuationResponse.isSuccessful) {
+                    Log.w(TAG, "YouTube Music continuation failed with HTTP \${continuationResponse.code}")
+                    break
+                }
+                pageRoot = JSONObject(continuationText)
+                val previousSize = allRenderers.size
+                collectRenderers(pageRoot, "playlistPanelVideoRenderer", allRenderers)
+                val nextContinuation = findStringValue(pageRoot, "continuation")
+                continuationPages++
+                if (allRenderers.size == previousSize || nextContinuation.isBlank() || nextContinuation == continuation) break
+                continuation = nextContinuation
+            }
+
+            val results = LinkedHashMap<String, RecommendationCandidate>()
+            for (renderer in allRenderers) {
+                val candidateVideoId = renderer.optString("videoId")
+                val candidateTitle = renderer.optJSONObject("title")
+                    ?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
+                    ?: renderer.optJSONObject("title")?.optString("simpleText").orEmpty()
+                if (candidateVideoId.isBlank() || candidateTitle.isBlank() || candidateVideoId == videoId) continue
+
+                val byline = renderer.optJSONObject("longBylineText")
+                    ?.optJSONArray("runs")?.let { runs ->
+                        (0 until runs.length()).mapNotNull { runs.optJSONObject(it)?.optString("text") }
+                            .filter { it.isNotBlank() }
+                            .joinToString("")
+                    }.orEmpty()
+                val durationText = renderer.optJSONObject("lengthText")?.optString("simpleText").orEmpty()
+                results.putIfAbsent(
+                    candidateVideoId,
+                    RecommendationCandidate(
+                        title = candidateTitle,
+                        artist = byline.substringBefore(" • ").trim(),
+                        duration = parseDurationSeconds(durationText)
+                    )
+                )
+                if (results.size >= 100) break
+            }
+
+            Log.i(TAG, "YouTube Music radio returned \${results.size} tracks across \${continuationPages + 1} pages for seed '\${seed.title}' ($videoId)")
+            if (results.isEmpty()) {
+                throw IllegalStateException("YouTube Music watch playlist contained no parseable tracks")
+            }
+            results.values.toList()
         }
 
-        // Fallback: if related items was empty or failed, fetch candidate tracks via music search
-        if (results.isEmpty()) {
-            try {
-                val fallbackExtractor = ServiceList.YouTube.getSearchExtractor("$query audio song")
-                fallbackExtractor.fetchPage()
-                val fallbackItems = fallbackExtractor.initialPage.items.filterIsInstance<StreamInfoItem>()
-                for (item in fallbackItems.take(40)) {
-                    if (!item.name.isNullOrBlank()) {
-                        results.add(
-                            RecommendationCandidate(
-                                title = item.name,
-                                artist = item.uploaderName ?: "",
-                                duration = item.duration.toInt()
-                            )
-                        )
-                    }
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "Fallback search also failed: ${e.message}")
-            }
-        }
-
-        results
+    private fun columnText(columns: JSONArray, index: Int): String {
+        val column = columns.optJSONObject(index)
+            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+            ?.optJSONObject("text") ?: return ""
+        val runs = column.optJSONArray("runs") ?: return column.optString("simpleText")
+        return (0 until runs.length()).mapNotNull { runs.optJSONObject(it)?.optString("text") }
+            .joinToString("")
     }
 
+    private fun findStringValue(value: Any?, key: String): String {
+        when (value) {
+            is JSONObject -> {
+                if (value.has(key) && value.opt(key) is String) return value.optString(key)
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val found = findStringValue(value.opt(keys.next()), key)
+                    if (found.isNotBlank()) return found
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until value.length()) {
+                    val found = findStringValue(value.opt(i), key)
+                    if (found.isNotBlank()) return found
+                }
+            }
+        }
+        return ""
+    }
+
+    private fun extractVideoId(url: String): String {
+        val uri = android.net.Uri.parse(url)
+        return uri.getQueryParameter("v")
+            ?: uri.lastPathSegment?.takeIf { it.length == 11 }
+            ?: Regex("""(?:youtu\.be/|/shorts/)([A-Za-z0-9_-]{11})""")
+                .find(url)?.groupValues?.getOrNull(1).orEmpty()
+    }
+
+    private fun parseDurationSeconds(value: String): Int {
+        if (value.isBlank()) return 0
+        val parts = value.split(":").mapNotNull { it.toIntOrNull() }
+        if (parts.isEmpty()) return 0
+        return parts.fold(0) { total, part -> total * 60 + part }
+    }
+
+    private fun collectRenderers(value: Any?, key: String, output: MutableList<JSONObject>) {
+        when (value) {
+            is JSONObject -> {
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val childKey = keys.next()
+                    val child = value.opt(childKey)
+                    if (childKey == key && child is JSONObject) output.add(child)
+                    else collectRenderers(child, key, output)
+                }
+            }
+            is JSONArray -> for (i in 0 until value.length()) collectRenderers(value.opt(i), key, output)
+        }
+    }
 
     suspend fun getStreamUrl(videoUrl: String): String = withContext(Dispatchers.IO) {
         getCachedStreamUrl(videoUrl)?.let { return@withContext it }
