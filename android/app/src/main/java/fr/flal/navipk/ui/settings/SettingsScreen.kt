@@ -1,5 +1,8 @@
 package fr.flal.navipk.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -12,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -21,6 +25,7 @@ import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.data.PreferencesManager
 import fr.flal.navipk.player.SmartAutoplayManager
 import fr.flal.navipk.player.PlayerManager
+import fr.flal.navipk.player.PlaybackReportDiagnostics
 import fr.flal.navipk.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -30,6 +35,8 @@ fun SettingsScreen(
     onLogout: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val playbackReports by PlaybackReportDiagnostics.entries.collectAsState()
     val refillStatus by SmartAutoplayManager.lastRefillSummary.collectAsState()
     val isRefilling by SmartAutoplayManager.isFetchingAutoplay.collectAsState()
     var isTestingConnection by remember { mutableStateOf(false) }
@@ -124,6 +131,87 @@ fun SettingsScreen(
                     fontSize = 12.sp,
                     color = if (testSuccess == true) AccentEmerald else AccentRose
                 )
+            }
+        }
+
+        // Navidrome playback report diagnostics
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(SurfaceVariantDark)
+                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
+                .padding(16.dp)
+        ) {
+            Text(
+                text = "ListenBrainz / Playback diagnostics",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = AccentBlue
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "This app reports playback to Navidrome. Navidrome then forwards eligible plays to ListenBrainz.",
+                fontSize = 12.sp,
+                color = TextSecondary
+            )
+            Spacer(Modifier.height(10.dp))
+            Text("Navidrome player ID: ${PlaybackReportDiagnostics.CLIENT_ID}", fontSize = 13.sp, color = TextPrimary)
+            Text(
+                text = "User-Agent: ${PlaybackReportDiagnostics.USER_AGENT}",
+                fontSize = 11.sp,
+                color = TextSecondary
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Important: In your Navidrome web settings, open the Players section for this user and enable external scrobbling for the NaviPK player. This setting is separate from Symfonium.",
+                fontSize = 12.sp,
+                color = AccentAmber
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = if (playbackReports.isEmpty()) {
+                    "No playback report captured yet. Play a Navidrome song for at least 30 seconds, then return here."
+                } else {
+                    "Latest report: ${playbackReports.last().state} — ${playbackReports.last().result}"
+                },
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (playbackReports.lastOrNull()?.result == "ACCEPTED") AccentEmerald else TextPrimary
+            )
+            Text(
+                text = "Captured reports: ${playbackReports.size} (latest 100 kept during this app session)",
+                fontSize = 11.sp,
+                color = TextSecondary
+            )
+            playbackReports.takeLast(5).asReversed().forEach { entry ->
+                Text(
+                    text = entry.asLine(),
+                    fontSize = 10.sp,
+                    color = if (entry.result == "ACCEPTED") AccentEmerald else AccentRose,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(
+                            ClipData.newPlainText("Playback diagnostics", PlaybackReportDiagnostics.exportText())
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Copy diagnostics")
+                }
+                OutlinedButton(
+                    onClick = { PlaybackReportDiagnostics.clear() },
+                    modifier = Modifier.weight(1f),
+                    enabled = playbackReports.isNotEmpty()
+                ) {
+                    Text("Clear")
+                }
             }
         }
 
