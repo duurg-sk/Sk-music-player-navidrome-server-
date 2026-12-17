@@ -189,7 +189,7 @@ object PlayerManager {
                     reportedSong = song
                     lastReportedPositionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
                     sendPlaybackReport(song, "starting", lastReportedPositionMs)
-                    if (controller?.isPlaying == true) sendPlaybackReport(song, "playing", lastReportedPositionMs)
+                    sendPlaybackReport(song, if (controller?.isPlaying == true) "playing" else "paused", lastReportedPositionMs)
                 }
                 _state.value = _state.value.copy(
                     currentSong = song,
