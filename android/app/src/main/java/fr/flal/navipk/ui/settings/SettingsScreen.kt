@@ -171,7 +171,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(12.dp))
             Text(
                 text = if (playbackReports.isEmpty()) {
-                    "No playback report captured yet. Play a Navidrome song for at least 30 seconds, then return here."
+                    "No playback report captured yet. Play a Navidrome song through to the end, then return here."
                 } else {
                     "Latest report: ${playbackReports.last().state} — ${playbackReports.last().result}"
                 },
