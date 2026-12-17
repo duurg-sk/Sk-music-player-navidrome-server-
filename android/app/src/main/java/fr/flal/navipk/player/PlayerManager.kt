@@ -104,11 +104,15 @@ object PlayerManager {
                 Log.d("PlayerManager", "Autoplay poll: playing=${song?.title}, controllerCount=${controller.mediaItemCount}, stateCount=${queue.size}, index=$index")
                 SmartAutoplayManager.onTrackChanged(song, queue, index)
                 if (song != null && !song.isYoutube) {
-                    lastReportedPositionMs = controller.currentPosition.coerceAtLeast(0L)
                     if (reportedSong?.id != song.id) {
-                        finishReportedPlayback()
+                        // Close the previous track using its last known position,
+                        // not the new track's position.
+                        finishReportedPlayback(lastReportedPositionMs)
                         reportedSong = song
+                        lastReportedPositionMs = controller.currentPosition.coerceAtLeast(0L)
                         sendPlaybackReport(song, "starting", 0L)
+                    } else {
+                        lastReportedPositionMs = controller.currentPosition.coerceAtLeast(0L)
                     }
                     sendPlaybackReport(song, "playing", lastReportedPositionMs)
                 }
