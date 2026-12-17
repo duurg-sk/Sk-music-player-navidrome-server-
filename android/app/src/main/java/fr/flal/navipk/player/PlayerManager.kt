@@ -11,6 +11,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import fr.flal.navipk.api.Song
+import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.api.coverArtUrl
 import fr.flal.navipk.api.isYoutube
 import fr.flal.navipk.api.youtubeId
@@ -50,6 +51,42 @@ object PlayerManager {
     private var originalQueue: List<Song> = emptyList()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     @Volatile private var autoplayMonitorStarted = false
+    // Only Navidrome tracks are reported; YouTube IDs are not known to the server.
+    private var reportedSong: Song? = null
+    private var lastReportedPositionMs: Long = 0L
+
+    private fun sendPlaybackReport(song: Song?, state: String, positionMs: Long) {
+        if (song == null || song.isYoutube) return
+        scope.launch {
+            try {
+                SubsonicClient.getApi().reportPlayback(
+                    mediaId = song.id,
+                    mediaType = "song",
+                    positionMs = positionMs.coerceAtLeast(0L),
+                    state = state,
+                    ignoreScrobble = false
+                )
+            } catch (e: Exception) {
+                Log.w("PlayerManager", "Navidrome playback report failed (" + state + ") for " + song.title + ": " + e.message)
+            }
+        }
+    }
+
+    private fun reportCurrentPlayback(state: String) {
+        val controller = mediaController ?: return
+        val song = _state.value.currentSong ?: return
+        if (song.isYoutube) return
+        lastReportedPositionMs = controller.currentPosition.coerceAtLeast(0L)
+        reportedSong = song
+        sendPlaybackReport(song, state, lastReportedPositionMs)
+    }
+
+    private fun finishReportedPlayback(positionMs: Long = lastReportedPositionMs) {
+        val previous = reportedSong ?: return
+        sendPlaybackReport(previous, "stopped", positionMs)
+        reportedSong = null
+        lastReportedPositionMs = 0L
+    }
 
     /** Poll like the Python reference script; player callbacks alone are not reliable enough. */
     private fun startAutoplayMonitor() {
@@ -66,6 +103,15 @@ object PlayerManager {
                 val song = queue.getOrNull(index) ?: _state.value.currentSong
                 Log.d("PlayerManager", "Autoplay poll: playing=${song?.title}, controllerCount=${controller.mediaItemCount}, stateCount=${queue.size}, index=$index")
                 SmartAutoplayManager.onTrackChanged(song, queue, index)
+                if (song != null && !song.isYoutube) {
+                    lastReportedPositionMs = controller.currentPosition.coerceAtLeast(0L)
+                    if (reportedSong?.id != song.id) {
+                        finishReportedPlayback()
+                        reportedSong = song
+                        sendPlaybackReport(song, "starting", 0L)
+                    }
+                    sendPlaybackReport(song, "playing", lastReportedPositionMs)
+                }
             }
         }
     }
@@ -91,11 +137,22 @@ object PlayerManager {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
+                val song = _state.value.currentSong
+                if (song != null && !song.isYoutube) {
+                    if (reportedSong?.id != song.id) {
+                        finishReportedPlayback()
+                        reportedSong = song
+                        lastReportedPositionMs = mediaController?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                        sendPlaybackReport(song, "starting", lastReportedPositionMs)
+                    }
+                    reportCurrentPlayback(if (isPlaying) "playing" else "paused")
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     val controller = mediaController ?: return
+                    finishReportedPlayback(controller.currentPosition.coerceAtLeast(0L))
                     val state = _state.value
                     if (state.repeatMode == Player.REPEAT_MODE_ALL && state.queue.isNotEmpty()) {
                         controller.seekTo(0, 0L)
@@ -120,10 +177,20 @@ object PlayerManager {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val controller = mediaController
+                if (reportedSong != null && reportedSong?.id != mediaItem?.mediaId) {
+                    finishReportedPlayback(lastReportedPositionMs)
+                }
                 syncQueueFromController()
-                val index = mediaController?.currentMediaItemIndex ?: 0
+                val index = controller?.currentMediaItemIndex ?: 0
                 val queue = _state.value.queue
                 val song = if (index in queue.indices) queue[index] else null
+                if (song != null && !song.isYoutube && reportedSong?.id != song.id) {
+                    reportedSong = song
+                    lastReportedPositionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                    sendPlaybackReport(song, "starting", lastReportedPositionMs)
+                    if (controller?.isPlaying == true) sendPlaybackReport(song, "playing", lastReportedPositionMs)
+                }
                 _state.value = _state.value.copy(
                     currentSong = song,
                     currentIndex = index,
