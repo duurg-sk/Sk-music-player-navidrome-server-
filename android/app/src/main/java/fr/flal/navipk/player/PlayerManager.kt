@@ -63,34 +63,35 @@ object PlayerManager {
         if (song == null || song.isYoutube) return
         scope.launch {
             playbackReportMutex.withLock {
-            try {
-                val response = SubsonicClient.getApi().reportPlayback(
-                    mediaId = song.id,
-                    mediaType = "song",
-                    positionMs = positionMs.coerceAtLeast(0L),
-                    state = state,
-                    ignoreScrobble = false
-                )
-                val body = response.subsonicResponse
-                if (body.status != "ok") {
-                    val error = body.error
+                try {
+                    val response = SubsonicClient.getApi().reportPlayback(
+                        mediaId = song.id,
+                        mediaType = "song",
+                        positionMs = positionMs.coerceAtLeast(0L),
+                        state = state,
+                        ignoreScrobble = false
+                    )
+                    val body = response.subsonicResponse
+                    if (body.status != "ok") {
+                        val error = body.error
+                        Log.e(
+                            "PlayerManager",
+                            "Navidrome rejected playback report: state=$state, songId=${song.id}, " +
+                                "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
+                        )
+                    } else {
+                        Log.d(
+                            "PlayerManager",
+                            "Navidrome accepted playback report: state=$state, songId=${song.id}, positionMs=$positionMs"
+                        )
+                    }
+                } catch (e: Exception) {
                     Log.e(
                         "PlayerManager",
-                        "Navidrome rejected playback report: state=$state, songId=${song.id}, " +
-                            "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
-                    )
-                } else {
-                    Log.d(
-                        "PlayerManager",
-                        "Navidrome accepted playback report: state=$state, songId=${song.id}, positionMs=$positionMs"
+                        "Navidrome playback report request failed: state=$state, songId=${song.id}",
+                        e
                     )
                 }
-            } catch (e: Exception) {
-                Log.e(
-                    "PlayerManager",
-                    "Navidrome playback report request failed: state=$state, songId=${song.id}",
-                    e
-                )
             }
         }
     }
