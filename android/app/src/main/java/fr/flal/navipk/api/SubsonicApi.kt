@@ -84,6 +84,13 @@ interface SubsonicApi {
         @Query("count") count: Int = 50
     ): SubsonicResponse
 
+    @GET("rest/scrobble.view")
+    suspend fun scrobble(
+        @Query("id") id: String,
+        @Query("time") time: Long,
+        @Query("submission") submission: Boolean = true
+    ): SubsonicResponse
+
     @GET("rest/reportPlayback.view")
     suspend fun reportPlayback(
         @Query("mediaId") mediaId: String,
