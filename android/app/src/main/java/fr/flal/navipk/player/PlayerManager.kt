@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class PlayerState(
     val currentSong: Song? = null,
@@ -54,10 +56,13 @@ object PlayerManager {
     // Only Navidrome tracks are reported; YouTube IDs are not known to the server.
     private var reportedSong: Song? = null
     private var lastReportedPositionMs: Long = 0L
+    // Preserve event order: a late playing/paused request must not arrive after stopped.
+    private val playbackReportMutex = Mutex()
 
     private fun sendPlaybackReport(song: Song?, state: String, positionMs: Long) {
         if (song == null || song.isYoutube) return
         scope.launch {
+            playbackReportMutex.withLock {
             try {
                 val response = SubsonicClient.getApi().reportPlayback(
                     mediaId = song.id,
