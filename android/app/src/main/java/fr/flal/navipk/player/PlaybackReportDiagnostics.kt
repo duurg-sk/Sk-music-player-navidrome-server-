@@ -12,7 +12,7 @@ import java.time.format.DateTimeFormatter
  */
 object PlaybackReportDiagnostics {
     const val CLIENT_ID = "NaviPK"
-    const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) NaviPK/1.1.0"
+    const val USER_AGENT = "NaviPK/1.5.1 (Android 14)"
 
     data class Entry(
         val time: String,
