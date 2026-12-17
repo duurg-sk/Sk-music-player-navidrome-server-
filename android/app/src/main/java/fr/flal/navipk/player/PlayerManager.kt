@@ -66,7 +66,7 @@ object PlayerManager {
 
     private fun sendPlaybackReport(song: Song?, state: String, positionMs: Long) {
         if (song == null || song.isYoutube) return
-        if (state == "starting") reportedSongStartedAtSeconds = System.currentTimeMillis()
+        if (state == "starting") reportedSongStartedAtMillis = System.currentTimeMillis()
         scope.launch {
             playbackReportMutex.withLock {
                 if (playbackReportSupported == false) {
@@ -123,7 +123,7 @@ object PlayerManager {
             return
         }
         try {
-            val startedAt = reportedSongStartedAtSeconds ?: (System.currentTimeMillis() / 1000L)
+            val startedAt = reportedSongStartedAtMillis ?: (System.currentTimeMillis() / 1000L)
             val response = SubsonicClient.getApi().scrobble(
                 id = song.id,
                 time = startedAt,
