@@ -59,15 +59,33 @@ object PlayerManager {
         if (song == null || song.isYoutube) return
         scope.launch {
             try {
-                SubsonicClient.getApi().reportPlayback(
+                val response = SubsonicClient.getApi().reportPlayback(
                     mediaId = song.id,
                     mediaType = "song",
                     positionMs = positionMs.coerceAtLeast(0L),
                     state = state,
                     ignoreScrobble = false
                 )
+                val body = response.subsonicResponse
+                if (body.status != "ok") {
+                    val error = body.error
+                    Log.e(
+                        "PlayerManager",
+                        "Navidrome rejected playback report: state=$state, songId=${song.id}, " +
+                            "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
+                    )
+                } else {
+                    Log.d(
+                        "PlayerManager",
+                        "Navidrome accepted playback report: state=$state, songId=${song.id}, positionMs=$positionMs"
+                    )
+                }
             } catch (e: Exception) {
-                Log.w("PlayerManager", "Navidrome playback report failed (" + state + ") for " + song.title + ": " + e.message)
+                Log.e(
+                    "PlayerManager",
+                    "Navidrome playback report request failed: state=$state, songId=${song.id}",
+                    e
+                )
             }
         }
     }
@@ -156,7 +174,11 @@ object PlayerManager {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     val controller = mediaController ?: return
-                    finishReportedPlayback(controller.currentPosition.coerceAtLeast(0L))
+                    // STATE_ENDED can reset currentPosition; report the full duration
+                    // so Navidrome can apply its stopped-state scrobble threshold.
+                    val finalPosition = controller.duration.takeIf { it > 0L }
+                        ?: controller.currentPosition.coerceAtLeast(0L)
+                    finishReportedPlayback(finalPosition)
                     val state = _state.value
                     if (state.repeatMode == Player.REPEAT_MODE_ALL && state.queue.isNotEmpty()) {
                         controller.seekTo(0, 0L)
