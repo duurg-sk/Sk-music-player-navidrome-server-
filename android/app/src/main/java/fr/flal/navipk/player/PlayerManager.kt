@@ -62,11 +62,11 @@ object PlayerManager {
     // Older Navidrome releases return HTTP 404 for the OpenSubsonic playbackReport extension.
     // Fall back to the universally supported Subsonic scrobble endpoint in that case.
     @Volatile private var playbackReportSupported: Boolean? = null
-    @Volatile private var reportedSongStartedAtSeconds: Long? = null
+    @Volatile private var reportedSongStartedAtMillis: Long? = null
 
     private fun sendPlaybackReport(song: Song?, state: String, positionMs: Long) {
         if (song == null || song.isYoutube) return
-        if (state == "starting") reportedSongStartedAtSeconds = System.currentTimeMillis() / 1000L
+        if (state == "starting") reportedSongStartedAtSeconds = System.currentTimeMillis()
         scope.launch {
             playbackReportMutex.withLock {
                 if (playbackReportSupported == false) {
