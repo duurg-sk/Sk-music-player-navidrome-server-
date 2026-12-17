@@ -40,7 +40,7 @@ object SubsonicClient {
             .addInterceptor { chain ->
                 chain.proceed(
                     chain.request().newBuilder()
-                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) NaviPK/1.1.0")
+                        .header("User-Agent", "NaviPK/1.5.1 (Android 14)")
                         .build()
                 )
             }
