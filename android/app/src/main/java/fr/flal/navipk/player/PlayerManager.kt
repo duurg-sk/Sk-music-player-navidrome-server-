@@ -63,14 +63,21 @@ object PlayerManager {
     // Fall back to the universally supported Subsonic scrobble endpoint in that case.
     @Volatile private var playbackReportSupported: Boolean? = null
     @Volatile private var reportedSongStartedAtMillis: Long? = null
+    @Volatile private var lastLegacyNowPlayingAtMillis: Long = 0L
 
     private fun sendPlaybackReport(song: Song?, state: String, positionMs: Long) {
         if (song == null || song.isYoutube) return
-        if (state == "starting") reportedSongStartedAtMillis = System.currentTimeMillis()
+        if (state == "starting") {
+            reportedSongStartedAtMillis = System.currentTimeMillis()
+            lastLegacyNowPlayingAtMillis = 0L
+        }
         scope.launch {
             playbackReportMutex.withLock {
                 if (playbackReportSupported == false) {
-                    if (state == "stopped") submitLegacyScrobble(song, positionMs)
+                    when (state) {
+                        "starting", "playing" -> reportLegacyNowPlaying(song, positionMs)
+                        "stopped" -> submitLegacyScrobble(song, positionMs)
+                    }
                     return@withLock
                 }
                 try {
@@ -100,7 +107,10 @@ object PlayerManager {
                             "reportPlayback is unavailable (HTTP 404); switching to Subsonic scrobble"
                         )
                         Log.w("PlayerManager", "Navidrome does not support reportPlayback; using scrobble endpoint")
-                        if (state == "stopped") submitLegacyScrobble(song, positionMs)
+                        when (state) {
+                            "starting", "playing" -> reportLegacyNowPlaying(song, positionMs)
+                            "stopped" -> submitLegacyScrobble(song, positionMs)
+                        }
                     } else {
                         val detail = "${e.javaClass.simpleName}: ${e.localizedMessage ?: "no message"}"
                         PlaybackReportDiagnostics.record(song.id, state, positionMs, "REQUEST FAILED", detail)
@@ -108,6 +118,43 @@ object PlayerManager {
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Keep Navidrome/ListenBrainz "now playing" updated on servers without reportPlayback.
+     * submission=false is a notification only; it must never increment play counts.
+     */
+    private suspend fun reportLegacyNowPlaying(song: Song, positionMs: Long) {
+        val now = System.currentTimeMillis()
+        if (now - lastLegacyNowPlayingAtMillis < 30_000L) return
+        lastLegacyNowPlayingAtMillis = now
+        try {
+            val response = SubsonicClient.getApi().scrobble(
+                id = song.id,
+                time = now,
+                submission = false,
+                position = positionMs.coerceAtLeast(0L) / 1000L
+            )
+            val body = response.subsonicResponse
+            if (body.status == "ok") {
+                PlaybackReportDiagnostics.record(
+                    song.id, "now playing", positionMs, "ACCEPTED",
+                    "Legacy Subsonic now-playing notification accepted by Navidrome"
+                )
+            } else {
+                val error = body.error
+                PlaybackReportDiagnostics.record(
+                    song.id, "now playing", positionMs, "REJECTED",
+                    "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
+                )
+            }
+        } catch (e: Exception) {
+            PlaybackReportDiagnostics.record(
+                song.id, "now playing", positionMs, "REQUEST FAILED",
+                "${e.javaClass.simpleName}: ${e.localizedMessage ?: "no message"}"
+            )
+            Log.e("PlayerManager", "Legacy Navidrome now-playing update failed for songId=${song.id}", e)
         }
     }
 
