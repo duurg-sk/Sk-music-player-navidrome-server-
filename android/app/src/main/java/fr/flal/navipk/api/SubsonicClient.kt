@@ -36,6 +36,14 @@ object SubsonicClient {
         }
 
         val client = OkHttpClient.Builder()
+            // Match PlaybackService so Navidrome uses the same player identity.
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder()
+                        .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) NaviPK/1.1.0")
+                        .build()
+                )
+            }
             .addInterceptor(authInterceptor)
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
