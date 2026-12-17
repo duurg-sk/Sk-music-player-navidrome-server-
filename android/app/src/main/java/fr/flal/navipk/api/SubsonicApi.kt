@@ -84,6 +84,23 @@ interface SubsonicApi {
         @Query("count") count: Int = 50
     ): SubsonicResponse
 
+    @GET("rest/scrobble.view")
+    suspend fun scrobble(
+        @Query("id") id: String,
+        @Query("time") time: Long,
+        @Query("submission") submission: Boolean = true,
+        @Query("position") position: Long? = null
+    ): SubsonicResponse
+
+    @GET("rest/reportPlayback.view")
+    suspend fun reportPlayback(
+        @Query("mediaId") mediaId: String,
+        @Query("mediaType") mediaType: String = "song",
+        @Query("positionMs") positionMs: Long,
+        @Query("state") state: String,
+        @Query("ignoreScrobble") ignoreScrobble: Boolean = false
+    ): SubsonicResponse
+
     @GET("rest/getLyricsBySongId.view")
     suspend fun getLyricsBySongId(
         @Query("id") id: String

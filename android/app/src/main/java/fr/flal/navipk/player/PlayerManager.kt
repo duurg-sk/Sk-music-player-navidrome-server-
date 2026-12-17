@@ -11,6 +11,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import fr.flal.navipk.api.Song
+import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.api.coverArtUrl
 import fr.flal.navipk.api.isYoutube
 import fr.flal.navipk.api.youtubeId
@@ -27,6 +28,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import retrofit2.HttpException
 
 data class PlayerState(
     val currentSong: Song? = null,
@@ -50,6 +54,162 @@ object PlayerManager {
     private var originalQueue: List<Song> = emptyList()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     @Volatile private var autoplayMonitorStarted = false
+    // Only Navidrome tracks are reported; YouTube IDs are not known to the server.
+    private var reportedSong: Song? = null
+    private var lastReportedPositionMs: Long = 0L
+    // Preserve event order: a late playing/paused request must not arrive after stopped.
+    private val playbackReportMutex = Mutex()
+    // Older Navidrome releases return HTTP 404 for the OpenSubsonic playbackReport extension.
+    // Fall back to the universally supported Subsonic scrobble endpoint in that case.
+    @Volatile private var playbackReportSupported: Boolean? = null
+    @Volatile private var reportedSongStartedAtMillis: Long? = null
+    @Volatile private var lastLegacyNowPlayingAtMillis: Long = 0L
+
+    private fun sendPlaybackReport(song: Song?, state: String, positionMs: Long) {
+        if (song == null || song.isYoutube) return
+        if (state == "starting") {
+            reportedSongStartedAtMillis = System.currentTimeMillis()
+            lastLegacyNowPlayingAtMillis = 0L
+        }
+        scope.launch {
+            playbackReportMutex.withLock {
+                if (playbackReportSupported == false) {
+                    when (state) {
+                        "starting", "playing" -> reportLegacyNowPlaying(song, positionMs)
+                        "stopped" -> submitLegacyScrobble(song, positionMs)
+                    }
+                    return@withLock
+                }
+                try {
+                    val response = SubsonicClient.getApi().reportPlayback(
+                        mediaId = song.id,
+                        mediaType = "song",
+                        positionMs = positionMs.coerceAtLeast(0L),
+                        state = state,
+                        ignoreScrobble = false
+                    )
+                    playbackReportSupported = true
+                    val body = response.subsonicResponse
+                    if (body.status != "ok") {
+                        val error = body.error
+                        val detail = "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
+                        PlaybackReportDiagnostics.record(song.id, state, positionMs, "REJECTED", detail)
+                        Log.e("PlayerManager", "Navidrome rejected playback report: state=$state, songId=${song.id}, $detail")
+                    } else {
+                        PlaybackReportDiagnostics.record(song.id, state, positionMs, "ACCEPTED")
+                        Log.d("PlayerManager", "Navidrome accepted playback report: state=$state, songId=${song.id}, positionMs=$positionMs")
+                    }
+                } catch (e: Exception) {
+                    if (e is HttpException && e.code() == 404) {
+                        playbackReportSupported = false
+                        PlaybackReportDiagnostics.record(
+                            song.id, state, positionMs, "FALLBACK",
+                            "reportPlayback is unavailable (HTTP 404); switching to Subsonic scrobble"
+                        )
+                        Log.w("PlayerManager", "Navidrome does not support reportPlayback; using scrobble endpoint")
+                        when (state) {
+                            "starting", "playing" -> reportLegacyNowPlaying(song, positionMs)
+                            "stopped" -> submitLegacyScrobble(song, positionMs)
+                        }
+                    } else {
+                        val detail = "${e.javaClass.simpleName}: ${e.localizedMessage ?: "no message"}"
+                        PlaybackReportDiagnostics.record(song.id, state, positionMs, "REQUEST FAILED", detail)
+                        Log.e("PlayerManager", "Navidrome playback report request failed: state=$state, songId=${song.id}", e)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Keep Navidrome/ListenBrainz "now playing" updated on servers without reportPlayback.
+     * submission=false is a notification only; it must never increment play counts.
+     */
+    private suspend fun reportLegacyNowPlaying(song: Song, positionMs: Long) {
+        val now = System.currentTimeMillis()
+        if (now - lastLegacyNowPlayingAtMillis < 30_000L) return
+        lastLegacyNowPlayingAtMillis = now
+        try {
+            val response = SubsonicClient.getApi().scrobble(
+                id = song.id,
+                time = now,
+                submission = false,
+                position = positionMs.coerceAtLeast(0L) / 1000L
+            )
+            val body = response.subsonicResponse
+            if (body.status == "ok") {
+                PlaybackReportDiagnostics.record(
+                    song.id, "now playing", positionMs, "ACCEPTED",
+                    "Legacy Subsonic now-playing notification accepted by Navidrome"
+                )
+            } else {
+                val error = body.error
+                PlaybackReportDiagnostics.record(
+                    song.id, "now playing", positionMs, "REJECTED",
+                    "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
+                )
+            }
+        } catch (e: Exception) {
+            PlaybackReportDiagnostics.record(
+                song.id, "now playing", positionMs, "REQUEST FAILED",
+                "${e.javaClass.simpleName}: ${e.localizedMessage ?: "no message"}"
+            )
+            Log.e("PlayerManager", "Legacy Navidrome now-playing update failed for songId=${song.id}", e)
+        }
+    }
+
+    /** Older Navidrome versions lack reportPlayback; submit a scrobble once a play qualifies. */
+    private suspend fun submitLegacyScrobble(song: Song, positionMs: Long) {
+        val durationMs = (song.duration?.toLong() ?: 0L) * 1000L
+        val thresholdMs = if (durationMs > 0L) minOf(durationMs / 2L, 240_000L) else 240_000L
+        if (positionMs < thresholdMs) {
+            PlaybackReportDiagnostics.record(
+                song.id, "stopped", positionMs, "NOT SCROBBLED",
+                "Played position did not reach the client-side threshold of ${thresholdMs}ms"
+            )
+            return
+        }
+        try {
+            val startedAt = reportedSongStartedAtMillis ?: (System.currentTimeMillis() / 1000L)
+            val response = SubsonicClient.getApi().scrobble(
+                id = song.id,
+                time = startedAt,
+                submission = true
+            )
+            val body = response.subsonicResponse
+            if (body.status == "ok") {
+                PlaybackReportDiagnostics.record(song.id, "scrobble", positionMs, "ACCEPTED", "Legacy Subsonic scrobble accepted by Navidrome")
+            } else {
+                val error = body.error
+                PlaybackReportDiagnostics.record(
+                    song.id, "scrobble", positionMs, "REJECTED",
+                    "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
+                )
+            }
+        } catch (e: Exception) {
+            PlaybackReportDiagnostics.record(
+                song.id, "scrobble", positionMs, "REQUEST FAILED",
+                "${e.javaClass.simpleName}: ${e.localizedMessage ?: "no message"}"
+            )
+            Log.e("PlayerManager", "Legacy Navidrome scrobble failed for songId=${song.id}", e)
+        }
+    }
+
+    private fun reportCurrentPlayback(state: String) {
+        val controller = mediaController ?: return
+        val song = _state.value.currentSong ?: return
+        if (song.isYoutube) return
+        lastReportedPositionMs = controller.currentPosition.coerceAtLeast(0L)
+        reportedSong = song
+        sendPlaybackReport(song, state, lastReportedPositionMs)
+    }
+
+    private fun finishReportedPlayback(positionMs: Long = lastReportedPositionMs) {
+        val previous = reportedSong ?: return
+        sendPlaybackReport(previous, "stopped", positionMs)
+        reportedSong = null
+        lastReportedPositionMs = 0L
+    }
 
     /** Poll like the Python reference script; player callbacks alone are not reliable enough. */
     private fun startAutoplayMonitor() {
@@ -66,6 +226,19 @@ object PlayerManager {
                 val song = queue.getOrNull(index) ?: _state.value.currentSong
                 Log.d("PlayerManager", "Autoplay poll: playing=${song?.title}, controllerCount=${controller.mediaItemCount}, stateCount=${queue.size}, index=$index")
                 SmartAutoplayManager.onTrackChanged(song, queue, index)
+                if (song != null && !song.isYoutube) {
+                    if (reportedSong?.id != song.id) {
+                        // Close the previous track using its last known position,
+                        // not the new track's position.
+                        finishReportedPlayback(lastReportedPositionMs)
+                        reportedSong = song
+                        lastReportedPositionMs = controller.currentPosition.coerceAtLeast(0L)
+                        sendPlaybackReport(song, "starting", 0L)
+                    } else {
+                        lastReportedPositionMs = controller.currentPosition.coerceAtLeast(0L)
+                    }
+                    sendPlaybackReport(song, "playing", lastReportedPositionMs)
+                }
             }
         }
     }
@@ -91,11 +264,26 @@ object PlayerManager {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
+                val song = _state.value.currentSong
+                if (song != null && !song.isYoutube) {
+                    if (reportedSong?.id != song.id) {
+                        finishReportedPlayback()
+                        reportedSong = song
+                        lastReportedPositionMs = mediaController?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                        sendPlaybackReport(song, "starting", lastReportedPositionMs)
+                    }
+                    reportCurrentPlayback(if (isPlaying) "playing" else "paused")
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     val controller = mediaController ?: return
+                    // STATE_ENDED can reset currentPosition; report the full duration
+                    // so Navidrome can apply its stopped-state scrobble threshold.
+                    val finalPosition = controller.duration.takeIf { it > 0L }
+                        ?: controller.currentPosition.coerceAtLeast(0L)
+                    finishReportedPlayback(finalPosition)
                     val state = _state.value
                     if (state.repeatMode == Player.REPEAT_MODE_ALL && state.queue.isNotEmpty()) {
                         controller.seekTo(0, 0L)
@@ -120,10 +308,20 @@ object PlayerManager {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                val controller = mediaController
+                if (reportedSong != null && reportedSong?.id != mediaItem?.mediaId) {
+                    finishReportedPlayback(lastReportedPositionMs)
+                }
                 syncQueueFromController()
-                val index = mediaController?.currentMediaItemIndex ?: 0
+                val index = controller?.currentMediaItemIndex ?: 0
                 val queue = _state.value.queue
                 val song = if (index in queue.indices) queue[index] else null
+                if (song != null && !song.isYoutube && reportedSong?.id != song.id) {
+                    reportedSong = song
+                    lastReportedPositionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                    sendPlaybackReport(song, "starting", lastReportedPositionMs)
+                    sendPlaybackReport(song, if (controller?.isPlaying == true) "playing" else "paused", lastReportedPositionMs)
+                }
                 _state.value = _state.value.copy(
                     currentSong = song,
                     currentIndex = index,

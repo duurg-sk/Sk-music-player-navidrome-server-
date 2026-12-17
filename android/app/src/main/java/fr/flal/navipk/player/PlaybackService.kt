@@ -21,7 +21,7 @@ class PlaybackService : MediaSessionService() {
 
         // Custom HTTP data source with proper User-Agent for YouTube CDN compatibility
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("Mozilla/5.0 (Linux; Android 14) NaviPK/1.1.0")
+            .setUserAgent("NaviPK/1.5.1 (Android 14)")
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(30_000)
             .setAllowCrossProtocolRedirects(true)

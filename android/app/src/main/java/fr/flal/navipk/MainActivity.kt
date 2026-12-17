@@ -56,7 +56,6 @@ class MainActivity : ComponentActivity() {
         preferencesManager = PreferencesManager(this)
         CacheManager.init(this)
         YouTubeLibraryManager.init(this)
-        PlayerManager.connect(this)
         YoutubeClient.init()
 
         if (preferencesManager.isLoggedIn()) {
@@ -69,6 +68,11 @@ class MainActivity : ComponentActivity() {
             fr.flal.navipk.player.SmartAutoplayManager.setAutoQueueAdditionsAllowed(preferencesManager.isAutoQueueAdditionEnabled())
             fr.flal.navipk.player.SmartAutoplayManager.setSaveToPlaylistEnabled(preferencesManager.isSaveToPlaylistEnabled())
         }
+
+        // Configure Navidrome credentials before attaching playback listeners. If a
+        // service is already playing after an Activity recreation, its first state
+        // callback can immediately submit a playback report.
+        PlayerManager.connect(this)
 
         lifecycleScope.launch {
             UpdateManager.checkForUpdate(BuildConfig.VERSION_NAME)
