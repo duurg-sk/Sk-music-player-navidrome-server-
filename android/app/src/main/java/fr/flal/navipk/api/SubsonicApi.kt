@@ -88,7 +88,8 @@ interface SubsonicApi {
     suspend fun scrobble(
         @Query("id") id: String,
         @Query("time") time: Long,
-        @Query("submission") submission: Boolean = true
+        @Query("submission") submission: Boolean = true,
+        @Query("position") position: Long? = null
     ): SubsonicResponse
 
     @GET("rest/reportPlayback.view")
