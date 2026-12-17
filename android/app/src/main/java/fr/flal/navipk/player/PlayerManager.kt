@@ -74,23 +74,17 @@ object PlayerManager {
                     val body = response.subsonicResponse
                     if (body.status != "ok") {
                         val error = body.error
-                        Log.e(
-                            "PlayerManager",
-                            "Navidrome rejected playback report: state=$state, songId=${song.id}, " +
-                                "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
-                        )
+                        val detail = "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
+                        PlaybackReportDiagnostics.record(song.id, state, positionMs, "REJECTED", detail)
+                        Log.e("PlayerManager", "Navidrome rejected playback report: state=$state, songId=${song.id}, $detail")
                     } else {
-                        Log.d(
-                            "PlayerManager",
-                            "Navidrome accepted playback report: state=$state, songId=${song.id}, positionMs=$positionMs"
-                        )
+                        PlaybackReportDiagnostics.record(song.id, state, positionMs, "ACCEPTED")
+                        Log.d("PlayerManager", "Navidrome accepted playback report: state=$state, songId=${song.id}, positionMs=$positionMs")
                     }
                 } catch (e: Exception) {
-                    Log.e(
-                        "PlayerManager",
-                        "Navidrome playback report request failed: state=$state, songId=${song.id}",
-                        e
-                    )
+                    val detail = "${e.javaClass.simpleName}: ${e.localizedMessage ?: "no message"}"
+                    PlaybackReportDiagnostics.record(song.id, state, positionMs, "REQUEST FAILED", detail)
+                    Log.e("PlayerManager", "Navidrome playback report request failed: state=$state, songId=${song.id}", e)
                 }
             }
         }
