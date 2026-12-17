@@ -30,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import retrofit2.HttpException
 
 data class PlayerState(
     val currentSong: Song? = null,
@@ -58,11 +59,20 @@ object PlayerManager {
     private var lastReportedPositionMs: Long = 0L
     // Preserve event order: a late playing/paused request must not arrive after stopped.
     private val playbackReportMutex = Mutex()
+    // Older Navidrome releases return HTTP 404 for the OpenSubsonic playbackReport extension.
+    // Fall back to the universally supported Subsonic scrobble endpoint in that case.
+    @Volatile private var playbackReportSupported: Boolean? = null
+    @Volatile private var reportedSongStartedAtSeconds: Long? = null
 
     private fun sendPlaybackReport(song: Song?, state: String, positionMs: Long) {
         if (song == null || song.isYoutube) return
+        if (state == "starting") reportedSongStartedAtSeconds = System.currentTimeMillis() / 1000L
         scope.launch {
             playbackReportMutex.withLock {
+                if (playbackReportSupported == false) {
+                    if (state == "stopped") submitLegacyScrobble(song, positionMs)
+                    return@withLock
+                }
                 try {
                     val response = SubsonicClient.getApi().reportPlayback(
                         mediaId = song.id,
@@ -71,6 +81,7 @@ object PlayerManager {
                         state = state,
                         ignoreScrobble = false
                     )
+                    playbackReportSupported = true
                     val body = response.subsonicResponse
                     if (body.status != "ok") {
                         val error = body.error
@@ -82,11 +93,58 @@ object PlayerManager {
                         Log.d("PlayerManager", "Navidrome accepted playback report: state=$state, songId=${song.id}, positionMs=$positionMs")
                     }
                 } catch (e: Exception) {
-                    val detail = "${e.javaClass.simpleName}: ${e.localizedMessage ?: "no message"}"
-                    PlaybackReportDiagnostics.record(song.id, state, positionMs, "REQUEST FAILED", detail)
-                    Log.e("PlayerManager", "Navidrome playback report request failed: state=$state, songId=${song.id}", e)
+                    if (e is HttpException && e.code() == 404) {
+                        playbackReportSupported = false
+                        PlaybackReportDiagnostics.record(
+                            song.id, state, positionMs, "FALLBACK",
+                            "reportPlayback is unavailable (HTTP 404); switching to Subsonic scrobble"
+                        )
+                        Log.w("PlayerManager", "Navidrome does not support reportPlayback; using scrobble endpoint")
+                        if (state == "stopped") submitLegacyScrobble(song, positionMs)
+                    } else {
+                        val detail = "${e.javaClass.simpleName}: ${e.localizedMessage ?: "no message"}"
+                        PlaybackReportDiagnostics.record(song.id, state, positionMs, "REQUEST FAILED", detail)
+                        Log.e("PlayerManager", "Navidrome playback report request failed: state=$state, songId=${song.id}", e)
+                    }
                 }
             }
+        }
+    }
+
+    /** Older Navidrome versions lack reportPlayback; submit a scrobble once a play qualifies. */
+    private suspend fun submitLegacyScrobble(song: Song, positionMs: Long) {
+        val durationMs = (song.duration?.toLong() ?: 0L) * 1000L
+        val thresholdMs = if (durationMs > 0L) minOf(durationMs / 2L, 240_000L) else 240_000L
+        if (positionMs < thresholdMs) {
+            PlaybackReportDiagnostics.record(
+                song.id, "stopped", positionMs, "NOT SCROBBLED",
+                "Played position did not reach the client-side threshold of ${thresholdMs}ms"
+            )
+            return
+        }
+        try {
+            val startedAt = reportedSongStartedAtSeconds ?: (System.currentTimeMillis() / 1000L)
+            val response = SubsonicClient.getApi().scrobble(
+                id = song.id,
+                time = startedAt,
+                submission = true
+            )
+            val body = response.subsonicResponse
+            if (body.status == "ok") {
+                PlaybackReportDiagnostics.record(song.id, "scrobble", positionMs, "ACCEPTED", "Legacy Subsonic scrobble accepted by Navidrome")
+            } else {
+                val error = body.error
+                PlaybackReportDiagnostics.record(
+                    song.id, "scrobble", positionMs, "REJECTED",
+                    "code=${error?.code}, message=${error?.message ?: "unknown server error"}"
+                )
+            }
+        } catch (e: Exception) {
+            PlaybackReportDiagnostics.record(
+                song.id, "scrobble", positionMs, "REQUEST FAILED",
+                "${e.javaClass.simpleName}: ${e.localizedMessage ?: "no message"}"
+            )
+            Log.e("PlayerManager", "Legacy Navidrome scrobble failed for songId=${song.id}", e)
         }
     }
 
