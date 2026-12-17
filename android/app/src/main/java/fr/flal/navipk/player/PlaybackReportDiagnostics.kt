@@ -39,9 +39,10 @@ object PlaybackReportDiagnostics {
         result: String,
         detail: String = ""
     ) {
-        val safeDetail = detail
-            .replace(Regex("(?i)([?&](?:u|p|t|s|apiKey|token)=)[^&\\s]+"), "$1[REDACTED]")
-            .take(500)
+        val secretParameter = Regex("(?i)([?&](?:u|p|t|s|apiKey|token)=)[^&\\s]+")
+        val safeDetail = secretParameter.replace(detail) { match ->
+            match.groupValues[1] + "[REDACTED]"
+        }.take(500)
         val entry = Entry(
             time = LocalDateTime.now().format(formatter),
             songId = songId,
