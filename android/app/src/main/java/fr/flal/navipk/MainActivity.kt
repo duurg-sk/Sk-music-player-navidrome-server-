@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferencesManager = PreferencesManager(this)
+        AccentPalette.apply(preferencesManager.getAccentPreset())
         configureArtworkLoader()
         CacheManager.init(this, preferencesManager.getMaxCacheSizeMb())
         YouTubeLibraryManager.init(this)
@@ -148,7 +149,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    NaviPKTheme(accentPreset = preferencesManager.getAccentPreset()) {
+    NaviPKTheme {
         val release = updateState.release
         if (release != null && release.tagName != preferencesManager.getDismissedVersion()) {
             UpdateDialog(
