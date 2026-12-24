@@ -156,6 +156,8 @@ private fun NowPlayingContent(
         }
     }
     val scope = rememberCoroutineScope()
+    var showSleepTimer by remember { mutableStateOf(false) }
+    val sleepTimer by fr.flal.navipk.player.PhaseTwoManager.sleepTimer.collectAsState()
 
     LaunchedEffect(playerState.isPlaying, playerState.currentSong) {
         while (true) {
@@ -306,6 +308,49 @@ private fun NowPlayingContent(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+
+        LyricsPanel(song = song, positionMs = currentPosition)
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { showSleepTimer = true }) {
+                Text(
+                    sleepTimer?.let {
+                        if (it.endOfTrack) "Sleep: end of track"
+                        else "Sleep: " + (((it.deadlineMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L).toString() + " min")
+                    } ?: "Sleep timer",
+                    color = AccentBlue
+                )
+            }
+        }
+        if (showSleepTimer) {
+            AlertDialog(
+                onDismissRequest = { showSleepTimer = false },
+                title = { Text("Sleep timer") },
+                text = {
+                    Column {
+                        listOf(15, 30, 45, 60).forEach { minutes ->
+                            TextButton(onClick = {
+                                fr.flal.navipk.player.PhaseTwoManager.setSleepTimer(minutes)
+                                showSleepTimer = false
+                            }) { Text("$minutes minutes") }
+                        }
+                        TextButton(onClick = {
+                            fr.flal.navipk.player.PhaseTwoManager.setSleepAtEndOfTrack()
+                            showSleepTimer = false
+                        }) { Text("At the end of this track") }
+                        if (sleepTimer != null) {
+                            TextButton(onClick = {
+                                fr.flal.navipk.player.PhaseTwoManager.clearSleepTimer()
+                                showSleepTimer = false
+                            }) { Text("Cancel timer") }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showSleepTimer = false }) { Text("Close") } }
             )
         }
 
