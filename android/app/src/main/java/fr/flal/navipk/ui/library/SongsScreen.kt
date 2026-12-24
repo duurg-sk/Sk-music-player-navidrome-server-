@@ -129,7 +129,7 @@ fun SongsScreen(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(Brush.linearGradient(listOf(AccentBlueDark, AccentIndigo))),
                     contentAlignment = Alignment.Center
                 ) {
@@ -156,7 +156,7 @@ fun SongsScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(AccentBlueDark)
                             .clickable { onPlaySong(displayedSongs.first(), displayedSongs) }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -210,12 +210,12 @@ fun SongsScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = SurfaceVariantDark,
                 unfocusedContainerColor = SurfaceVariantDark,
                 focusedBorderColor = AccentBlue,
-                unfocusedBorderColor = SkCardBorderStrong,
+                unfocusedBorderColor = SkCardBorder,
                 focusedTextColor = TextPrimary,
                 unfocusedTextColor = TextPrimary
             ),
@@ -268,9 +268,9 @@ fun SongsScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF12121A))
-                        .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(CardDark)
+                        .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                 ) {
                     itemsIndexed(displayedSongs, key = { index, song -> "${song.id}-$index" }) { index, song ->
                         SongItem(

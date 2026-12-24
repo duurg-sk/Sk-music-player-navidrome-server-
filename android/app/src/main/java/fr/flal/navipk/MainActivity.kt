@@ -188,7 +188,8 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         }
                         HorizontalDivider(color = SkCardBorder, thickness = 1.dp)
                         NavigationBar(
-                            containerColor = SkNavBg,
+                            modifier = Modifier.height(78.dp),
+                            containerColor = NearBlack,
                             tonalElevation = 0.dp
                         ) {
                             navTabs.forEach { tab ->
@@ -226,8 +227,8 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                                     },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = AccentBlue,
-                                        selectedTextColor = AccentBlue,
-                                        indicatorColor = AccentBlue.copy(alpha = 0.14f),
+                                        selectedTextColor = TextPrimary,
+                                        indicatorColor = CardDark,
                                         unselectedIconColor = TextSecondary,
                                         unselectedTextColor = TextSecondary
                                     )

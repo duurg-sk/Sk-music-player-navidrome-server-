@@ -108,7 +108,7 @@ fun YearsScreen(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(Brush.linearGradient(listOf(AccentAmber, AccentRose))),
                 contentAlignment = Alignment.Center
             ) {
@@ -142,7 +142,7 @@ fun YearsScreen(
             val allSelected = selectedDecade == null
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(if (allSelected) AccentAmber else Color.White.copy(alpha = 0.06f))
                     .clickable { selectedDecade = null }
                     .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -158,7 +158,7 @@ fun YearsScreen(
                 val isSelected = selectedDecade == dec
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(if (isSelected) AccentAmber else Color.White.copy(alpha = 0.06f))
                         .clickable { selectedDecade = if (isSelected) null else dec }
                         .padding(horizontal = 12.dp, vertical = 7.dp)
@@ -198,9 +198,9 @@ fun YearsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF13131C))
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(SurfaceVariantDark)
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                         ) {
                             Row(
                                 modifier = Modifier

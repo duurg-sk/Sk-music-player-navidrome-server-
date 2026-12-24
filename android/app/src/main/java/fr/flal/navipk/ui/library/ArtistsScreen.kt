@@ -68,7 +68,7 @@ fun ArtistsScreen(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(Brush.linearGradient(listOf(AccentBlueDark, AccentIndigo))),
                 contentAlignment = Alignment.Center
             ) {
@@ -104,7 +104,7 @@ fun ArtistsScreen(
                 items(artists) { artist ->
                     ListItem(
                         colors = ListItemDefaults.colors(
-                            containerColor = Color(0xFF12121A),
+                            containerColor = CardDark,
                             headlineColor = TextPrimary,
                             supportingColor = TextSecondary
                         ),
@@ -131,8 +131,8 @@ fun ArtistsScreen(
                             }
                         },
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(22.dp))
+                            .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                             .clickable { onArtistClick(artist.id) }
                     )
                 }

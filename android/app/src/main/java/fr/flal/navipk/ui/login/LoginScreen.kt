@@ -59,17 +59,17 @@ fun LoginScreen(
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF181820))
-                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(20.dp))
+                .background(CardDark)
+                .border(1.dp, SkCardBorder, RoundedCornerShape(20.dp))
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
                     .size(72.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(
-                        Brush.linearGradient(colors = listOf(AccentBlueDark, AccentIndigo))
+                        Brush.linearGradient(colors = listOf(AccentBlue, AccentIndigo))
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -77,7 +77,7 @@ fun LoginScreen(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
                     modifier = Modifier.size(36.dp),
-                    tint = Color.White
+                    tint = NearBlack
                 )
             }
 
@@ -107,7 +107,7 @@ fun LoginScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(SurfaceDark)
-                    .border(1.dp, SkCardBorderStrong, RoundedCornerShape(14.dp))
+                    .border(1.dp, SkCardBorder, RoundedCornerShape(14.dp))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -166,12 +166,12 @@ fun LoginScreen(
                 onValueChange = { username = it },
                 placeholder = { Text("Enter your Navidrome username", fontSize = 13.sp, color = TextMuted) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = SurfaceDark,
                     unfocusedContainerColor = SurfaceDark,
                     focusedBorderColor = AccentBlue,
-                    unfocusedBorderColor = SkCardBorderStrong,
+                    unfocusedBorderColor = SkCardBorder,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary
                 ),
@@ -194,7 +194,7 @@ fun LoginScreen(
                 onValueChange = { password = it },
                 placeholder = { Text("Enter your password", fontSize = 13.sp, color = TextMuted) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 trailingIcon = {
@@ -210,7 +210,7 @@ fun LoginScreen(
                     focusedContainerColor = SurfaceDark,
                     unfocusedContainerColor = SurfaceDark,
                     focusedBorderColor = AccentBlue,
-                    unfocusedBorderColor = SkCardBorderStrong,
+                    unfocusedBorderColor = SkCardBorder,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary
                 ),
@@ -222,9 +222,9 @@ fun LoginScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(AccentRose.copy(alpha = 0.12f))
-                        .border(1.dp, AccentRose.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                        .border(1.dp, AccentRose.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
                         .padding(12.dp)
                 ) {
                     Text(
@@ -258,7 +258,7 @@ fun LoginScreen(
                     }
                 },
                 enabled = !isLoading && serverUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = AccentBlueDark,
                     contentColor = Color.White,

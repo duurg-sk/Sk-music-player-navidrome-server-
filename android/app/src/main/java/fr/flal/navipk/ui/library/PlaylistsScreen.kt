@@ -277,7 +277,7 @@ fun PlaylistsScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color.White.copy(alpha = 0.06f))
-                        .border(1.dp, SkCardBorderStrong, RoundedCornerShape(10.dp))
+                        .border(1.dp, SkCardBorder, RoundedCornerShape(10.dp))
                         .clickable { showImportDialog = true }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
@@ -312,7 +312,7 @@ fun PlaylistsScreen(
                     items(playlists) { playlist ->
                         ListItem(
                             colors = ListItemDefaults.colors(
-                                containerColor = Color(0xFF12121A),
+                                containerColor = CardDark,
                                 headlineColor = TextPrimary,
                                 supportingColor = TextSecondary
                             ),
@@ -330,8 +330,8 @@ fun PlaylistsScreen(
                                 }
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                                 .clickable { onPlaylistClick(playlist.id) }
                         )
                     }
@@ -349,7 +349,7 @@ fun PlaylistsScreen(
                     items(ytPlaylists, key = { it.id }) { playlist ->
                         ListItem(
                             colors = ListItemDefaults.colors(
-                                containerColor = Color(0xFF12121A),
+                                containerColor = CardDark,
                                 headlineColor = TextPrimary,
                                 supportingColor = TextSecondary
                             ),
@@ -367,8 +367,8 @@ fun PlaylistsScreen(
                                 }
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                                 .clickable { onPlaylistClick(playlist.id) }
                         )
                     }

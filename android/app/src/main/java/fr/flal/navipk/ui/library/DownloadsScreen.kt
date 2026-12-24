@@ -64,9 +64,9 @@ fun DownloadsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(SurfaceVariantDark)
-                    .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
+                    .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                     .padding(14.dp)
             ) {
                 Text(
@@ -91,7 +91,7 @@ fun DownloadsScreen(
                         Button(
                             onClick = { onPlaySong(songs.first(), songs) },
                             colors = ButtonDefaults.buttonColors(containerColor = AccentBlueDark),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -100,7 +100,7 @@ fun DownloadsScreen(
                         }
                         OutlinedButton(
                             onClick = { PlayerManager.shufflePlay(songs) },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp), tint = TextPrimary)
@@ -115,7 +115,7 @@ fun DownloadsScreen(
                 OutlinedButton(
                     onClick = { CacheManager.clearCache() },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = AccentRose
                     )
@@ -131,9 +131,9 @@ fun DownloadsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(SurfaceVariantDark)
-                    .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+                    .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                     .padding(vertical = 10.dp)
             ) {
                 Text(
@@ -192,7 +192,7 @@ fun DownloadsScreen(
         itemsIndexed(songs) { index, song ->
             ListItem(
                 colors = ListItemDefaults.colors(
-                    containerColor = Color(0xFF12121A),
+                    containerColor = CardDark,
                     headlineColor = TextPrimary,
                     supportingColor = TextSecondary
                 ),
@@ -219,8 +219,8 @@ fun DownloadsScreen(
                     }
                 },
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                     .clickable { onPlaySong(song, songs) }
             )
         }

@@ -83,9 +83,9 @@ fun ArtistDetailScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(22.dp))
                             .background(AccentBlueDark)
-                            .border(1.dp, AccentBlue, RoundedCornerShape(12.dp))
+                            .border(1.dp, AccentBlue, RoundedCornerShape(22.dp))
                             .clickable {
                                 scope.launch {
                                     try {

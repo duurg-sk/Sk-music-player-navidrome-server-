@@ -149,7 +149,7 @@ fun AlbumDetailScreen(
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = AccentBlueDark),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(22.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -162,7 +162,7 @@ fun AlbumDetailScreen(
                                             PlayerManager.shufflePlay(songs)
                                         }
                                     },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(22.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp), tint = TextPrimary)
@@ -180,7 +180,7 @@ fun AlbumDetailScreen(
                                     }
                                 },
                                 enabled = !allCached,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(22.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Icon(
@@ -268,7 +268,7 @@ fun SongItem(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1E1E28)),
+                        .background(CardDark),
                     contentScale = ContentScale.Crop
                 )
             } else {

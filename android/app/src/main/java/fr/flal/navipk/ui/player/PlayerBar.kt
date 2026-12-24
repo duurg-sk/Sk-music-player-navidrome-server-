@@ -62,9 +62,9 @@ fun MiniPlayer(
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .offset { IntOffset(dragOffsetX.value.roundToInt(), 0) }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(CardDark.copy(alpha = 0.97f))
-            .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
+            .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
             .pointerInput(song.id) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
@@ -115,7 +115,7 @@ fun MiniPlayer(
 
             Row(
                 modifier = Modifier
-                    .height(62.dp)
+                    .height(68.dp)
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -123,9 +123,9 @@ fun MiniPlayer(
                     model = song.coverArtUrl(120),
                     contentDescription = null,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Color(0xFF1F1F2B)),
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SurfaceVariantDark),
                     contentScale = ContentScale.Crop
                 )
 
@@ -158,14 +158,14 @@ fun MiniPlayer(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(RoundedCornerShape(11.dp))
-                            .background(AccentBlueDark)
+                            .background(AccentBlue)
                             .clickable { PlayerManager.togglePlayPause() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
+                            tint = NearBlack,
                             modifier = Modifier.size(20.dp)
                         )
                     }
