@@ -127,5 +127,5 @@ object LrcParser {
             val fraction = match.groupValues[3].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
             LyricLine((minutes * 60L + seconds) * 1000L + fraction, text)
         }
-    }.sortedBy { it.timeMs }
+    }.sortedBy { it.timeMs }.toList()
 }
