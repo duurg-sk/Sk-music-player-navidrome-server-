@@ -199,7 +199,7 @@ fun YearsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF13131C))
+                                .background(SurfaceVariantDark)
                                 .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                         ) {
                             Row(
