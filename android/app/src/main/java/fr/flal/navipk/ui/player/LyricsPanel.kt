@@ -1,5 +1,6 @@
 package fr.flal.navipk.ui.player
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,7 +34,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun LyricsPanel(song: Song?, positionMs: Long) {
+fun LyricsPanel(
+    song: Song?,
+    positionMs: Long,
+    onSeek: (Long) -> Unit = {},
+    fontSizeSp: Float = 18f,
+    modifier: Modifier = Modifier
+) {
     var lines by remember(song?.id) { mutableStateOf<List<LyricLine>>(emptyList()) }
     var loading by remember(song?.id) { mutableStateOf(false) }
     var error by remember(song?.id) { mutableStateOf(false) }
@@ -68,7 +75,7 @@ fun LyricsPanel(song: Song?, positionMs: Long) {
                         }
                         val plain = fallback.lyrics?.value.orEmpty()
                         lines = LrcParser.parse(plain).ifEmpty {
-                            plain.lineSequence().map { LyricLine(0L, it) }.filter { it.text.isNotBlank() }.toList()
+                            plain.lineSequence().map { LyricLine(Long.MAX_VALUE, it) }.filter { it.text.isNotBlank() }.toList()
                         }
                     }
                 } catch (_: Exception) {
@@ -94,7 +101,7 @@ fun LyricsPanel(song: Song?, positionMs: Long) {
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)
+        modifier = modifier.fillMaxWidth().heightIn(min = 240.dp, max = 520.dp)
     ) {
         item {
             Text(
@@ -117,11 +124,14 @@ fun LyricsPanel(song: Song?, positionMs: Long) {
             else -> itemsIndexed(lines) { index, line ->
                 Text(
                     text = line.text,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (line.timeMs != Long.MAX_VALUE) Modifier.clickable { onSeek(line.timeMs) } else Modifier)
+                        .padding(vertical = 8.dp, horizontal = 10.dp),
                     color = if (hasSyncedLyrics && index == activeIndex) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = if (hasSyncedLyrics && index == activeIndex) 17.sp else 14.sp,
-                    fontWeight = if (hasSyncedLyrics && index == activeIndex) FontWeight.Bold else FontWeight.Normal,
+                    fontSize = if (hasSyncedLyrics && index == activeIndex) (fontSizeSp + 3f).sp else fontSizeSp.sp,
+                    fontWeight = if (hasSyncedLyrics && index == activeIndex) FontWeight.Bold else FontWeight.Medium,
                     textAlign = TextAlign.Center
                 )
             }
