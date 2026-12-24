@@ -132,8 +132,7 @@ private val navTabs = listOf(
     NavTab("library", "Home", Icons.Default.Home),
     NavTab("search", "Search", Icons.Default.Search),
     NavTab("favorites", "Favorites", Icons.Default.Favorite),
-    NavTab("playlists", "Playlists", Icons.Default.QueueMusic),
-    NavTab("downloads", "Downloads", Icons.Default.Download)
+    NavTab("playlists", "Playlists", Icons.Default.QueueMusic)
 )
 
 @Composable
@@ -187,8 +186,8 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                 if (isLoggedIn && topBarTitle != null) {
                     SkTopBar(
                         title = topBarTitle,
-                        showBack = currentRoute == "settings",
-                        onBack = if (currentRoute == "settings") {
+                        showBack = currentRoute in listOf("settings", "downloads"),
+                        onBack = if (currentRoute in listOf("settings", "downloads")) {
                             { navController.popBackStack() }
                         } else null,
                         onOpenSearch = if (currentRoute != "search") {
@@ -484,6 +483,9 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                 composable("settings") {
                     SettingsScreen(
                         preferencesManager = preferencesManager,
+                        onOpenDownloads = {
+                            navController.navigate("downloads") { launchSingleTop = true }
+                        },
                         onLogout = {
                             preferencesManager.clear()
                             navController.navigate("login") {
