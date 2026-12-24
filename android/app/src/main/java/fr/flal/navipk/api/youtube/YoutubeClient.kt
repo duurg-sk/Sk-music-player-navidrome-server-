@@ -293,27 +293,32 @@ object YoutubeClient {
         }
 
         Log.d(TAG, "Audio streams: ${info.audioStreams.size}, Video streams: ${info.videoStreams.size}")
-        var streamUrl = info.audioStreams
-            .filter { it.content.isNotBlank() }
-            .sortedByDescending { it.averageBitrate }
-            .firstOrNull()
-            ?.content
-
-        if (streamUrl.isNullOrBlank()) {
-            Log.d(TAG, "No audio-only streams, falling back to progressive video streams")
-            streamUrl = info.videoStreams
-                .filter { !it.isVideoOnly && it.content.isNotBlank() }
-                .firstOrNull()
-                ?.content
-        }
-
-        if (streamUrl.isNullOrBlank()) {
-            throw IllegalStateException("YouTube returned no playable audio or progressive stream for this video.")
-        }
-
+        val selectedAudio = info.audioStreams.filter { it.content.isNotBlank() && it.isUrl }
+            .sortedByDescending { it.averageBitrate }.firstOrNull()
+        val streamUrl = selectedAudio?.content ?: info.videoStreams
+            .filter { !it.isVideoOnly && it.content.isNotBlank() && it.isUrl }.firstOrNull()?.content
+        if (streamUrl.isNullOrBlank()) throw IllegalStateException("YouTube returned no direct downloadable stream.")
         Log.d(TAG, "Stream URL resolved (${streamUrl.length} chars)")
         streamUrlCache[videoUrl] = Pair(streamUrl, System.currentTimeMillis() + CACHE_DURATION_MS)
         streamUrl
+    }
+
+    data class DownloadStream(val url: String, val suffix: String, val mimeType: String)
+
+    /** Extract a fresh direct audio URL and retain NewPipe's authoritative media format. */
+    suspend fun getDownloadStream(videoUrl: String): DownloadStream = withContext(Dispatchers.IO) {
+        val info = try { StreamInfo.getInfo(ServiceList.YouTube, videoUrl) }
+        catch (e: Exception) {
+            Log.e(TAG, "Could not extract download stream for $videoUrl", e)
+            throw IllegalStateException("YouTube could not prepare this download: ${e.cause?.localizedMessage ?: e.localizedMessage ?: e.javaClass.simpleName}", e)
+        }
+        val audio = info.audioStreams.filter { it.content.isNotBlank() && it.isUrl }
+            .sortedByDescending { it.averageBitrate }.firstOrNull()
+            ?: throw IllegalStateException("YouTube did not provide a direct audio-only download stream.")
+        val format = audio.format ?: throw IllegalStateException("YouTube did not identify the audio format.")
+        val suffix = format.suffix.lowercase().filter { it.isLetterOrDigit() }
+        if (suffix.isBlank()) throw IllegalStateException("YouTube returned an unsupported audio format.")
+        DownloadStream(audio.content, suffix, format.mimeType)
     }
 
     data class YouTubePlaylistResult(val name: String, val songs: List<Song>)

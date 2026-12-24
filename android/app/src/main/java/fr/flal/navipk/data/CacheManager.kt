@@ -1,6 +1,8 @@
 package fr.flal.navipk.data
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import fr.flal.navipk.api.Song
@@ -160,25 +162,15 @@ object CacheManager {
             var targetFile: File? = null
             var tempFile: File? = null
             try {
-                // Resolve a fresh signed CDN URL for YouTube; Navidrome uses its authenticated stream endpoint.
-                val url = if (song.isYoutube) {
-                    withTimeoutOrNull(90_000L) {
-                        YoutubeClient.getStreamUrl(song.youtubeId, forceRefresh = true)
-                    } ?: throw IllegalStateException("YouTube took too long to prepare this download. Please retry.")
-                } else {
-                    SubsonicClient.getStreamUrl(song.id)
-                }
-                val mimeType = if (song.isYoutube) android.net.Uri.parse(url).getQueryParameter("mime").orEmpty() else ""
-                val suffix = if (song.isYoutube) {
-                    when (mimeType.substringBefore(';').lowercase()) {
-                        "audio/mp4" -> "m4a"
-                        "audio/webm" -> "webm"
-                        "audio/mpeg" -> "mp3"
-                        else -> "audio"
-                    }
-                } else {
-                    (song.suffix ?: "mp3").lowercase().filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
-                }
+                // Use NewPipe's media format instead of guessing from signed URL query parameters.
+                val youtubeStream = if (song.isYoutube) {
+                    withTimeoutOrNull(90_000L) { YoutubeClient.getDownloadStream(song.youtubeId) }
+                        ?: throw IllegalStateException("YouTube took too long to prepare this download. Please retry.")
+                } else null
+                val url = youtubeStream?.url ?: SubsonicClient.getStreamUrl(song.id)
+                val suffix = youtubeStream?.suffix
+                    ?: (song.suffix ?: "mp3").lowercase().filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
+                val expectedMime = youtubeStream?.mimeType.orEmpty()
                 val safeId = song.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
                 val fileName = "$safeId.$suffix"
                 val target = File(cacheDir, fileName)
@@ -188,31 +180,37 @@ object CacheManager {
 
                 withContext(Dispatchers.IO) {
                     temp.delete()
-                    val requestBuilder = Request.Builder().url(url)
-                    if (song.isYoutube) {
-                        requestBuilder
-                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+                    fun downloadFrom(streamUrl: String) {
+                        val requestBuilder = Request.Builder().url(streamUrl)
+                        if (song.isYoutube) requestBuilder
+                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
                             .header("Referer", "https://www.youtube.com/")
                             .header("Origin", "https://www.youtube.com")
                             .header("Accept", "*/*")
-                    }
-                    val response = httpClient.newCall(requestBuilder.build()).execute()
-                    response.use { resp ->
-                        if (!resp.isSuccessful) throw IllegalStateException("Download failed (HTTP ${resp.code})")
-                        val body = resp.body ?: throw IllegalStateException("The server returned an empty audio file")
-                        body.byteStream().use { input ->
-                            temp.outputStream().use { output -> input.copyTo(output) }
+                            .header("Accept-Encoding", "identity")
+                        httpClient.newCall(requestBuilder.build()).execute().use { response ->
+                            if (response.code == 403 && song.isYoutube) throw YoutubeForbiddenException()
+                            if (!response.isSuccessful) throw IllegalStateException("Download failed (HTTP ${response.code})")
+                            val body = response.body ?: throw IllegalStateException("The server returned an empty audio file")
+                            val contentType = body.contentType()?.let { "${it.type}/${it.subtype}" }?.lowercase().orEmpty()
+                            if (song.isYoutube && contentType.isNotBlank() && !contentType.startsWith("audio/") &&
+                                contentType !in setOf("video/webm", "video/mp4", "application/octet-stream")) {
+                                throw IllegalStateException("YouTube returned $contentType instead of audio. The response was rejected.")
+                            }
+                            temp.outputStream().buffered().use { output -> body.byteStream().use { input -> input.copyTo(output) } }
                         }
                     }
-                    if (!temp.exists() || temp.length() == 0L) {
-                        throw IllegalStateException("The downloaded audio file is empty")
+                    try { downloadFrom(url) }
+                    catch (_: YoutubeForbiddenException) {
+                        temp.delete()
+                        val refreshed = withTimeoutOrNull(90_000L) { YoutubeClient.getDownloadStream(song.youtubeId) }
+                            ?: throw IllegalStateException("YouTube took too long to refresh the download URL.")
+                        downloadFrom(refreshed.url)
                     }
-                    if (target.exists() && !target.delete()) {
-                        throw IllegalStateException("Could not replace the existing cached file")
-                    }
-                    if (!temp.renameTo(target)) {
-                        throw IllegalStateException("Could not finalize the downloaded audio file")
-                    }
+                    if (!temp.exists() || temp.length() < 1024L) throw IllegalStateException("The response is too small to be a valid audio file.")
+                    if (song.isYoutube) validateYoutubeAudioFile(temp, expectedMime)
+                    if (target.exists() && !target.delete()) throw IllegalStateException("Could not replace the existing cached file")
+                    if (!temp.renameTo(target)) throw IllegalStateException("Could not finalize the downloaded audio file")
                 }
 
                 val now = System.currentTimeMillis()
@@ -246,6 +244,27 @@ object CacheManager {
                 _downloadStates.value = _downloadStates.value + (song.id to DownloadState.ERROR)
             }
         }
+    }
+
+    private class YoutubeForbiddenException : Exception()
+
+    /** Parse the temp file before indexing it; HTML/JSON challenge pages are not audio. */
+    private fun validateYoutubeAudioFile(file: File, expectedMime: String) {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(file.absolutePath)
+            if (extractor.trackCount <= 0) throw IllegalStateException("YouTube download is not a playable media file; it was discarded.")
+            val audioMimes = (0 until extractor.trackCount).mapNotNull { i ->
+                val f = extractor.getTrackFormat(i)
+                if (f.containsKey(MediaFormat.KEY_MIME)) f.getString(MediaFormat.KEY_MIME) else null
+            }.filter { it.startsWith("audio/") }
+            if (audioMimes.isEmpty()) throw IllegalStateException("YouTube response contains no audio track; it was discarded.")
+            if (expectedMime.isNotBlank() && audioMimes.none { it == expectedMime }) {
+                android.util.Log.w("CacheManager", "Extracted MIME $expectedMime differs from downloaded tracks $audioMimes")
+            }
+        } catch (e: IllegalStateException) { throw e }
+        catch (e: Exception) { throw IllegalStateException("YouTube download is corrupt or unsupported; it was discarded.", e) }
+        finally { extractor.release() }
     }
 
     suspend fun downloadSongs(songs: List<Song>) {
