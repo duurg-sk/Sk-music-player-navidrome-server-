@@ -331,7 +331,7 @@ object PlayerManager {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
                 ) {
-                    if (PhaseTwoManager.onTrackEnded()) return
+                    PhaseTwoManager.onTrackEnded()
                 }
                 val controller = mediaController
                 if (reportedSong != null && reportedSong?.id != mediaItem?.mediaId) {
