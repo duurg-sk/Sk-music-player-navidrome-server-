@@ -222,7 +222,7 @@ object CacheManager {
 
                 withContext(Dispatchers.IO) {
                     temp.delete()
-                    fun downloadFrom(streamUrl: String) {
+                    suspend fun downloadFrom(streamUrl: String) {
                         val requestBuilder = Request.Builder().url(streamUrl)
                         if (song.isYoutube) requestBuilder
                             .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
