@@ -69,14 +69,14 @@ fun FullPlayerSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color(0xFF0E0E13),
+        containerColor = NearBlack,
         contentColor = OnPlayerPrimary,
         dragHandle = null
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0E0E13))
+                .background(NearBlack)
                 .statusBarsPadding()
         ) {
             if (coverUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -213,11 +213,11 @@ private fun NowPlayingContent(
                 model = url,
                 contentDescription = song?.title,
                 modifier = Modifier
-                    .fillMaxWidth(0.76f)
+                    .fillMaxWidth(0.80f)
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
-                    .background(Color(0xFF1A1A24)),
+                    .clip(RoundedCornerShape(28.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
+                    .background(CardDark),
                 contentScale = ContentScale.Crop
             )
         }
@@ -335,8 +335,8 @@ private fun NowPlayingContent(
                 onClick = { PlayerManager.togglePlayPause() },
                 modifier = Modifier.size(68.dp),
                 colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color.White,
-                    contentColor = Color.Black
+                    containerColor = AccentBlue,
+                    contentColor = NearBlack
                 )
             ) {
                 Crossfade(
