@@ -837,7 +837,7 @@ object PlayerManager {
     /** Switch to a saved media queue without creating a new one. Each queue keeps its own position and modes. */
     fun switchMediaQueue(queueId: String) {
         val controller = mediaController ?: return
-        val snapshot = PhaseTwoManager.activateMediaQueue(queueId) ?: return
+        val snapshot = PhaseTwoManager.getMediaQueueSnapshot(queueId) ?: return
         if (snapshot.songs.isEmpty()) return
         val index = snapshot.currentIndex.coerceIn(0, snapshot.songs.lastIndex)
         scope.launch {
@@ -866,6 +866,7 @@ object PlayerManager {
                     isRetryingPlayback = false
                 )
                 if (snapshot.wasPlaying) controller.play() else controller.pause()
+                PhaseTwoManager.activateMediaQueue(queueId)
                 preResolveUpcoming(index)
                 persistQueueSnapshot()
             } catch (error: Exception) {
