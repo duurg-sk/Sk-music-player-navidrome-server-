@@ -546,31 +546,34 @@ private fun NowPlayingContent(
                     tint = if (isHearted) AccentRose else OnPlayerSecondary
                 )
             }
-            IconButton(
-                enabled = song != null && !isDownloaded && !isDownloading,
-                onClick = {
-                    val s = song ?: return@IconButton
-                    CacheManager.enqueueDownload(s)
-                }
-            ) {
-                if (isDownloading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = AccentBlue
-                    )
-                } else if (isDownloaded) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Downloaded",
-                        tint = AccentEmerald
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Download,
-                        contentDescription = "Download",
-                        tint = OnPlayerSecondary
-                    )
+            // YouTube streams are not downloadable in this app; keep offline downloads for Navidrome.
+            if (song?.isYoutube != true) {
+                IconButton(
+                    enabled = song != null && !isDownloaded && !isDownloading,
+                    onClick = {
+                        val s = song ?: return@IconButton
+                        CacheManager.enqueueDownload(s)
+                    }
+                ) {
+                    if (isDownloading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentBlue
+                        )
+                    } else if (isDownloaded) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Downloaded",
+                            tint = AccentEmerald
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = "Download",
+                            tint = OnPlayerSecondary
+                        )
+                    }
                 }
             }
 

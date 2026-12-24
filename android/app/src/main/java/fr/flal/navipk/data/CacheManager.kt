@@ -152,16 +152,19 @@ object CacheManager {
 
     /** Starts a download independently of any UI/composition lifecycle. */
     fun enqueueDownload(song: Song) {
+        if (song.isYoutube) return
         downloadScope.launch { downloadSong(song) }
     }
 
-    /** Queues album/playlist downloads serially in the same app-owned scope. */
+    /** Queues only Navidrome downloads; YouTube downloads are intentionally unsupported. */
     fun enqueueDownloads(songs: List<Song>) {
-        if (songs.isEmpty()) return
-        downloadScope.launch { downloadSongs(songs) }
+        val downloadableSongs = songs.filterNot { it.isYoutube }
+        if (downloadableSongs.isEmpty()) return
+        downloadScope.launch { downloadSongs(downloadableSongs) }
     }
 
     suspend fun downloadSong(song: Song) {
+        if (song.isYoutube) return
         downloadMutex.withLock {
             if (synchronized(index) { index.containsKey(song.id) }) return
             _downloadErrors.value = _downloadErrors.value - song.id

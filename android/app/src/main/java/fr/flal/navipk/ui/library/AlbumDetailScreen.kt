@@ -173,28 +173,27 @@ fun AlbumDetailScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(8.dp))
-                            val allCached = songs.isNotEmpty() && songs.all { it.id in cachedIds }
-                            OutlinedButton(
-                                onClick = {
-                                    if (songs.isNotEmpty()) {
-                                        CacheManager.enqueueDownloads(songs)
-                                    }
-                                },
-                                enabled = !allCached,
-                                shape = RoundedCornerShape(22.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(
-                                    if (allCached) Icons.Default.CloudDone else Icons.Default.Download,
-                                    contentDescription = null,
-                                    tint = if (allCached) AccentEmerald else TextPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    if (allCached) "Downloaded" else "Download Album",
-                                    color = if (allCached) AccentEmerald else TextPrimary
-                                )
+                            val downloadableSongs = songs.filterNot { it.isYoutube }
+                            if (downloadableSongs.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                val allCached = downloadableSongs.all { it.id in cachedIds }
+                                OutlinedButton(
+                                    onClick = { CacheManager.enqueueDownloads(downloadableSongs) },
+                                    enabled = !allCached,
+                                    shape = RoundedCornerShape(22.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        if (allCached) Icons.Default.CloudDone else Icons.Default.Download,
+                                        contentDescription = null,
+                                        tint = if (allCached) AccentEmerald else TextPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        if (allCached) "Downloaded" else "Download Album",
+                                        color = if (allCached) AccentEmerald else TextPrimary
+                                    )
+                                }
                             }
                         }
                         HorizontalDivider(color = SkCardBorder)
