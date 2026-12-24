@@ -189,7 +189,7 @@ fun PlaylistDetailScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF12121A))
+                                .background(CardDark)
                                 .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
                         ) {
                             SongItem(
