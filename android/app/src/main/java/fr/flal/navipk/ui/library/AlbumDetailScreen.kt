@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
@@ -218,6 +220,7 @@ fun SongItem(
     trackNumber: Int,
     onClick: () -> Unit,
     initialIsFavorite: Boolean = false,
+    useHeartRating: Boolean = false,
     showThumbnail: Boolean = false,
     onRemove: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -413,15 +416,27 @@ fun SongItem(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    if (isFavorite) "Remove from favorites" else "Add to favorites",
+                                    when {
+                                        useHeartRating && isFavorite -> "Remove heart like"
+                                        useHeartRating -> "Heart this song"
+                                        isFavorite -> "Remove star"
+                                        else -> "Star this song"
+                                    },
                                     color = TextPrimary
                                 )
                             },
                             leadingIcon = {
                                 Icon(
-                                    if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    when {
+                                        useHeartRating && isFavorite -> Icons.Default.Favorite
+                                        useHeartRating -> Icons.Default.FavoriteBorder
+                                        isFavorite -> Icons.Default.Star
+                                        else -> Icons.Default.StarBorder
+                                    },
                                     contentDescription = null,
-                                    tint = if (isFavorite) AccentRose else TextSecondary
+                                    tint = if (isFavorite) {
+                                        if (useHeartRating) AccentRose else AccentAmber
+                                    } else TextSecondary
                                 )
                             },
                             onClick = {
@@ -430,13 +445,20 @@ fun SongItem(
                                 } else {
                                     scope.launch {
                                         try {
-                                            if (isFavorite) {
-                                                SubsonicClient.getApi().unstar(song.id)
+                                            val api = SubsonicClient.getApi()
+                                            val response = if (useHeartRating) {
+                                                api.setRating(song.id, if (isFavorite) 0 else 5)
+                                            } else if (isFavorite) {
+                                                api.unstar(song.id)
                                             } else {
-                                                SubsonicClient.getApi().star(song.id)
+                                                api.star(song.id)
                                             }
-                                            isFavorite = !isFavorite
-                                        } catch (_: Exception) {}
+                                            if (response.subsonicResponse.status == "ok") {
+                                                isFavorite = !isFavorite
+                                            }
+                                        } catch (e: Exception) {
+                                            android.util.Log.e("SongItem", "Could not update song favorite state", e)
+                                        }
                                     }
                                 }
                                 showMenu = false

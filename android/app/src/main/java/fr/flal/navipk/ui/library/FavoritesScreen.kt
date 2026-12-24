@@ -218,7 +218,8 @@ fun FavoritesScreen(
                                 song = song,
                                 trackNumber = index + 1,
                                 onClick = { onPlaySong(song, heartSongs) },
-                                initialIsFavorite = true
+                                initialIsFavorite = true,
+                                useHeartRating = true
                             )
                         }
                     }
