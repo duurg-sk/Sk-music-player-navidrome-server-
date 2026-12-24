@@ -1,10 +1,10 @@
 package fr.flal.navipk.ui.player
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,24 +73,33 @@ fun LyricsPanel(song: Song?, positionMs: Long) {
     }
 
     val activeIndex = lines.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
-    Column(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp).verticalScroll(rememberScrollState())
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeIndex, lines.size) {
+        if (lines.isNotEmpty()) listState.animateScrollToItem((activeIndex + 1).coerceAtMost(lines.size))
+    }
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp)
     ) {
-        Text(
-            "LYRICS",
-            color = MaterialTheme.colorScheme.primary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.4.sp
-        )
-        when {
-            loading -> CircularProgressIndicator()
-            lines.isEmpty() -> Text(
-                if (error) "Lyrics couldn't be loaded" else "No lyrics available",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
+        item {
+            Text(
+                "LYRICS",
+                color = MaterialTheme.colorScheme.primary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.4.sp
             )
-            else -> lines.forEachIndexed { index, line ->
+        }
+        when {
+            loading -> item { CircularProgressIndicator() }
+            lines.isEmpty() -> item {
+                Text(
+                    if (error) "Lyrics couldn't be loaded" else "No lyrics available",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            else -> itemsIndexed(lines) { index, line ->
                 Text(
                     text = line.text,
                     modifier = Modifier.fillMaxWidth(),
