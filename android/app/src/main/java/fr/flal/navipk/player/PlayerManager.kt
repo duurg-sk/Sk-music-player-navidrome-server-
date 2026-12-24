@@ -339,8 +339,10 @@ object PlayerManager {
                 val index = controller?.currentMediaItemIndex ?: 0
                 val queue = _state.value.queue
                 val song = if (index in queue.indices) queue[index] else null
-                if (song != null && controller?.isPlaying == true) {
-                    PhaseTwoManager.addHistory(song, controller.currentPosition.coerceAtLeast(0L))
+                if (song != null) {
+                    controller?.takeIf { it.isPlaying }?.let {
+                        PhaseTwoManager.addHistory(song, it.currentPosition.coerceAtLeast(0L))
+                    }
                 }
                 if (song != null && !song.isYoutube && reportedSong?.id != song.id) {
                     reportedSong = song
