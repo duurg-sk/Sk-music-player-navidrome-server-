@@ -478,7 +478,7 @@ private fun NowPlayingContent(
         val downloadStates by CacheManager.downloadStates.collectAsState()
         val downloadErrors by CacheManager.downloadErrors.collectAsState()
         val context = LocalContext.current
-        LaunchedEffect(song?.id, downloadErrors[song?.id]) {
+        LaunchedEffect(song?.id, song?.id?.let { downloadErrors[it] }) {
             val error = song?.id?.let { downloadErrors[it] }
             if (!error.isNullOrBlank()) {
                 Toast.makeText(context, "Download failed: $error", Toast.LENGTH_LONG).show()
