@@ -11,6 +11,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
@@ -22,7 +23,7 @@ object YoutubeClient {
     private const val TAG = "YoutubeClient"
 
     // Cache: videoUrl -> Pair(streamUrl, expiryTimestamp)
-    private val streamUrlCache = mutableMapOf<String, Pair<String, Long>>()
+    private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
     // Signed YouTube CDN URLs can expire during long app sessions.
     private const val CACHE_DURATION_MS = 20 * 60 * 1000L // 20 minutes
     private const val YTM_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"

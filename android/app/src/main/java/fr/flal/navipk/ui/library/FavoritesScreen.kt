@@ -207,7 +207,7 @@ fun FavoritesScreen(
                             }
                         }
                     }
-                    itemsIndexed(heartSongs, key = { _, item -> item.id }) { index, song ->
+                    itemsIndexed(heartSongs, key = { _, item -> "heart:${item.id}" }) { index, song ->
                         Box(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))

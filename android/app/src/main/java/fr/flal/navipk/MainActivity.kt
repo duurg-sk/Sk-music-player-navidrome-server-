@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
         val appContext = applicationContext
         val networkDispatcher = Dispatcher().apply {
             // Navidrome recommends keeping concurrent cover-art requests at four or fewer.
-            maxRequests = 6
+            maxRequests = 4
             maxRequestsPerHost = 3
         }
         Coil.setImageLoader(
@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
                 }
                 .diskCache {
                     DiskCache.Builder()
-                        .directory(appContext.cacheDir.resolve("navipk-artwork"))
+                        .directory(java.io.File(appContext.cacheDir, "navipk-artwork"))
                         .maxSizeBytes(128L * 1024L * 1024L)
                         .build()
                 }

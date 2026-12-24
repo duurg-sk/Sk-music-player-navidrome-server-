@@ -32,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import fr.flal.navipk.ui.components.CachedArtworkImage
 import fr.flal.navipk.api.AlbumWithSongs
 import fr.flal.navipk.api.Song
 import fr.flal.navipk.api.SubsonicClient
@@ -95,11 +95,11 @@ fun AlbumDetailScreen(
                                 .fillMaxWidth()
                                 .height(260.dp)
                         ) {
-                            AsyncImage(
-                                model = alb.coverArt?.let { SubsonicClient.getCoverArtUrl(it, 500) },
+                            CachedArtworkImage(
+                                imageUrl = alb.coverArt?.let { SubsonicClient.getCoverArtUrl(it, 500) },
+                                cacheKey = "album-cover-" + (alb.coverArt ?: alb.id) + "-500",
                                 contentDescription = alb.name,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
+                                modifier = Modifier.fillMaxSize()
                             )
                             Box(
                                 modifier = Modifier
@@ -265,14 +265,13 @@ fun SongItem(
         },
         leadingContent = {
             if (showThumbnail) {
-                AsyncImage(
-                    model = song.coverArtUrl(100),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(44.dp)
+                CachedArtworkImage(
+                    imageUrl = song.coverArtUrl(100),
+                    cacheKey = "song-cover-" + (song.coverArt ?: song.id) + "-100",
+                    contentDescription = song.title,
+                    modifier = Modifier.size(44.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(CardDark),
-                    contentScale = ContentScale.Crop
+                        .background(CardDark)
                 )
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
