@@ -477,6 +477,9 @@ object PlayerManager {
         if (!isShuffled) originalQueue = queue
 
         val startIndex = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        // A fresh playback request supersedes any queue switch still resolving remote URLs.
+        mediaQueueSwitchGeneration++
+        isSwitchingMediaQueue = false
         PhaseTwoManager.startNewMediaQueue(
             PhaseTwoManager.QueueSnapshot(
                 songs = queue,
