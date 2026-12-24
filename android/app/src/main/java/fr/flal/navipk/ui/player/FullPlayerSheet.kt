@@ -393,9 +393,9 @@ private fun NowPlayingContent(
             horizontalArrangement = Arrangement.SpaceEvenly,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(22.dp))
                 .background(Color.White.copy(alpha = 0.06f))
-                .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+                .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                 .padding(vertical = 4.dp)
         ) {
             IconButton(onClick = {
