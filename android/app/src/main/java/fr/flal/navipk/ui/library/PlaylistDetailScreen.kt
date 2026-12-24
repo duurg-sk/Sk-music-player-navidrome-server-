@@ -116,7 +116,7 @@ fun PlaylistDetailScreen(
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = AccentBlueDark),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
@@ -147,7 +147,7 @@ fun PlaylistDetailScreen(
                                     }
                                 }
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Shuffle, contentDescription = null, tint = TextPrimary)
@@ -164,7 +164,7 @@ fun PlaylistDetailScreen(
                                         scope.launch { CacheManager.downloadSongs(navSongs) }
                                     },
                                     enabled = !allCached,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(
@@ -188,9 +188,9 @@ fun PlaylistDetailScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(CardDark)
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                         ) {
                             SongItem(
                                 song = song,
