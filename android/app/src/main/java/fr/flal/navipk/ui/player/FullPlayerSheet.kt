@@ -550,7 +550,7 @@ private fun NowPlayingContent(
                 enabled = song != null && !isDownloaded && !isDownloading,
                 onClick = {
                     val s = song ?: return@IconButton
-                    scope.launch { CacheManager.downloadSong(s) }
+                    CacheManager.enqueueDownload(s)
                 }
             ) {
                 if (isDownloading) {

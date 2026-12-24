@@ -178,7 +178,7 @@ fun AlbumDetailScreen(
                             OutlinedButton(
                                 onClick = {
                                     if (songs.isNotEmpty()) {
-                                        scope.launch { CacheManager.downloadSongs(songs) }
+                                        CacheManager.enqueueDownloads(songs)
                                     }
                                 },
                                 enabled = !allCached,
@@ -406,7 +406,7 @@ fun SongItem(
                                     },
                                     enabled = dlState != DownloadState.DOWNLOADING,
                                     onClick = {
-                                        scope.launch { CacheManager.downloadSong(song) }
+                                        CacheManager.enqueueDownload(song)
                                         showMenu = false
                                     }
                                 )

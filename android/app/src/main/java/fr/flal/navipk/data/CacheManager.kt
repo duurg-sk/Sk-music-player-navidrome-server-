@@ -8,6 +8,8 @@ import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.api.isYoutube
 import fr.flal.navipk.api.youtubeId
 import fr.flal.navipk.api.youtube.YoutubeClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +18,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -45,6 +49,8 @@ object CacheManager {
     private val gson = Gson()
     private val index = mutableMapOf<String, CacheEntry>()
     private val downloadMutex = Mutex()
+    // Downloads must outlive the Compose screen that started them (e.g. closing the player sheet).
+    private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var maxCacheSizeBytes: Long = 1024L * 1024L * 1024L
     @Volatile private var currentlyPlayingSongId: String? = null
 
@@ -134,6 +140,17 @@ object CacheManager {
         enforceCacheLimit()
     }
 
+    /** Starts a download independently of any UI/composition lifecycle. */
+    fun enqueueDownload(song: Song) {
+        downloadScope.launch { downloadSong(song) }
+    }
+
+    /** Queues album/playlist downloads serially in the same app-owned scope. */
+    fun enqueueDownloads(songs: List<Song>) {
+        if (songs.isEmpty()) return
+        downloadScope.launch { downloadSongs(songs) }
+    }
+
     suspend fun downloadSong(song: Song) {
         downloadMutex.withLock {
             if (synchronized(index) { index.containsKey(song.id) }) return
@@ -217,6 +234,10 @@ object CacheManager {
                 _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DONE)
                 _downloadErrors.value = _downloadErrors.value - song.id
                 enforceCacheLimit()
+            } catch (e: CancellationException) {
+                tempFile?.delete()
+                if (!synchronized(index) { index.containsKey(song.id) }) targetFile?.delete()
+                throw e
             } catch (e: Exception) {
                 tempFile?.delete()
                 if (!synchronized(index) { index.containsKey(song.id) }) targetFile?.delete()
