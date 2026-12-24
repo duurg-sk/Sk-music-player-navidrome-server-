@@ -251,7 +251,11 @@ fun LoginScreen(
                                 errorMessage = response.subsonicResponse.error?.message ?: "Authentication failed"
                             }
                         } catch (e: Exception) {
-                            errorMessage = "Cannot connect: ${e.localizedMessage ?: "Network error"}"
+                            errorMessage = if (e is IllegalStateException && e.message?.contains("secure", ignoreCase = true) == true) {
+                                e.message
+                            } else {
+                                "Cannot connect: ${e.localizedMessage ?: "Network error"}"
+                            }
                         } finally {
                             isLoading = false
                         }

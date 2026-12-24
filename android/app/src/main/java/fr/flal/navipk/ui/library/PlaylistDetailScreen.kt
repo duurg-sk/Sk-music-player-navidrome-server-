@@ -161,7 +161,7 @@ fun PlaylistDetailScreen(
                                 val allCached = navSongs.all { it.id in cachedIds }
                                 OutlinedButton(
                                     onClick = {
-                                        scope.launch { CacheManager.downloadSongs(navSongs) }
+                                        CacheManager.enqueueDownloads(navSongs)
                                     },
                                     enabled = !allCached,
                                     shape = RoundedCornerShape(16.dp),

@@ -152,9 +152,7 @@ fun DownloadsScreen(
                             .clickable {
                                 currentMaxMb = option.sizeMb
                                 preferencesManager.setMaxCacheSizeMb(option.sizeMb)
-                                if (option.sizeMb > 0) {
-                                    CacheManager.evictToLimit(option.sizeMb.toLong() * 1024 * 1024)
-                                }
+                                CacheManager.setMaxCacheSizeMb(option.sizeMb)
                             }
                             .padding(horizontal = 12.dp, vertical = 2.dp)
                     ) {
@@ -163,9 +161,7 @@ fun DownloadsScreen(
                             onClick = {
                                 currentMaxMb = option.sizeMb
                                 preferencesManager.setMaxCacheSizeMb(option.sizeMb)
-                                if (option.sizeMb > 0) {
-                                    CacheManager.evictToLimit(option.sizeMb.toLong() * 1024 * 1024)
-                                }
+                                CacheManager.setMaxCacheSizeMb(option.sizeMb)
                             },
                             colors = RadioButtonDefaults.colors(selectedColor = AccentBlue)
                         )

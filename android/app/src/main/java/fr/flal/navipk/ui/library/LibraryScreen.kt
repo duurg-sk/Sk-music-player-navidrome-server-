@@ -38,7 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import fr.flal.navipk.ui.components.CachedArtworkImage
 import fr.flal.navipk.api.Album
 import fr.flal.navipk.api.Song
 import fr.flal.navipk.api.SubsonicClient
@@ -541,14 +541,13 @@ fun LibraryScreen(
                                                 color = TextSecondary,
                                                 modifier = Modifier.width(22.dp)
                                             )
-                                            AsyncImage(
-                                                model = song.coverArtUrl(100),
-                                                contentDescription = null,
-                                                modifier = Modifier
-                                                    .size(40.dp)
+                                            CachedArtworkImage(
+                                                imageUrl = song.coverArtUrl(100),
+                                                cacheKey = "song-cover-" + (song.coverArt ?: song.id) + "-100",
+                                                contentDescription = song.title,
+                                                modifier = Modifier.size(40.dp)
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(SurfaceVariantDark),
-                                                contentScale = ContentScale.Crop
+                                                    .background(SurfaceVariantDark)
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Column(modifier = Modifier.weight(1f)) {
@@ -815,11 +814,13 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
                 .clip(RoundedCornerShape(10.dp))
                 .background(CardDark)
         ) {
-            AsyncImage(
-                model = album.coverArt?.let { SubsonicClient.getCoverArtUrl(it, 300) },
+            CachedArtworkImage(
+                imageUrl = SubsonicClient.getCoverArtUrl(album.coverArt?.takeIf { it.isNotBlank() } ?: album.id, 300),
+                cacheKey = "album-cover-" + (album.coverArt?.takeIf { it.isNotBlank() } ?: album.id) + "-300",
                 contentDescription = album.name,
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
+                fallbackImageUrl = album.coverArt?.takeIf { it.isNotBlank() && it != album.id }
+                    ?.let { SubsonicClient.getCoverArtUrl(album.id, 300) }
             )
         }
         Spacer(modifier = Modifier.height(8.dp))

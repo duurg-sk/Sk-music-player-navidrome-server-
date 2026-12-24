@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
@@ -30,7 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import fr.flal.navipk.ui.components.CachedArtworkImage
 import fr.flal.navipk.api.AlbumWithSongs
 import fr.flal.navipk.api.Song
 import fr.flal.navipk.api.SubsonicClient
@@ -93,11 +95,11 @@ fun AlbumDetailScreen(
                                 .fillMaxWidth()
                                 .height(260.dp)
                         ) {
-                            AsyncImage(
-                                model = alb.coverArt?.let { SubsonicClient.getCoverArtUrl(it, 500) },
+                            CachedArtworkImage(
+                                imageUrl = alb.coverArt?.let { SubsonicClient.getCoverArtUrl(it, 500) },
+                                cacheKey = "album-cover-" + (alb.coverArt ?: alb.id) + "-500",
                                 contentDescription = alb.name,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
+                                modifier = Modifier.fillMaxSize()
                             )
                             Box(
                                 modifier = Modifier
@@ -171,28 +173,27 @@ fun AlbumDetailScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(8.dp))
-                            val allCached = songs.isNotEmpty() && songs.all { it.id in cachedIds }
-                            OutlinedButton(
-                                onClick = {
-                                    if (songs.isNotEmpty()) {
-                                        scope.launch { CacheManager.downloadSongs(songs) }
-                                    }
-                                },
-                                enabled = !allCached,
-                                shape = RoundedCornerShape(22.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(
-                                    if (allCached) Icons.Default.CloudDone else Icons.Default.Download,
-                                    contentDescription = null,
-                                    tint = if (allCached) AccentEmerald else TextPrimary
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    if (allCached) "Downloaded" else "Download Album",
-                                    color = if (allCached) AccentEmerald else TextPrimary
-                                )
+                            val downloadableSongs = songs.filterNot { it.isYoutube }
+                            if (downloadableSongs.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                val allCached = downloadableSongs.all { it.id in cachedIds }
+                                OutlinedButton(
+                                    onClick = { CacheManager.enqueueDownloads(downloadableSongs) },
+                                    enabled = !allCached,
+                                    shape = RoundedCornerShape(22.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        if (allCached) Icons.Default.CloudDone else Icons.Default.Download,
+                                        contentDescription = null,
+                                        tint = if (allCached) AccentEmerald else TextPrimary
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        if (allCached) "Downloaded" else "Download Album",
+                                        color = if (allCached) AccentEmerald else TextPrimary
+                                    )
+                                }
                             }
                         }
                         HorizontalDivider(color = SkCardBorder)
@@ -218,6 +219,7 @@ fun SongItem(
     trackNumber: Int,
     onClick: () -> Unit,
     initialIsFavorite: Boolean = false,
+    useHeartRating: Boolean = false,
     showThumbnail: Boolean = false,
     onRemove: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -262,14 +264,13 @@ fun SongItem(
         },
         leadingContent = {
             if (showThumbnail) {
-                AsyncImage(
-                    model = song.coverArtUrl(100),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(44.dp)
+                CachedArtworkImage(
+                    imageUrl = song.coverArtUrl(100),
+                    cacheKey = "song-cover-" + (song.coverArt ?: song.id) + "-100",
+                    contentDescription = song.title,
+                    modifier = Modifier.size(44.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(CardDark),
-                    contentScale = ContentScale.Crop
+                        .background(CardDark)
                 )
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -404,7 +405,7 @@ fun SongItem(
                                     },
                                     enabled = dlState != DownloadState.DOWNLOADING,
                                     onClick = {
-                                        scope.launch { CacheManager.downloadSong(song) }
+                                        CacheManager.enqueueDownload(song)
                                         showMenu = false
                                     }
                                 )
@@ -413,15 +414,27 @@ fun SongItem(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    if (isFavorite) "Remove from favorites" else "Add to favorites",
+                                    when {
+                                        useHeartRating && isFavorite -> "Remove heart like"
+                                        useHeartRating -> "Heart this song"
+                                        isFavorite -> "Remove star"
+                                        else -> "Star this song"
+                                    },
                                     color = TextPrimary
                                 )
                             },
                             leadingIcon = {
                                 Icon(
-                                    if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                    when {
+                                        useHeartRating && isFavorite -> Icons.Default.Favorite
+                                        useHeartRating -> Icons.Default.FavoriteBorder
+                                        isFavorite -> Icons.Default.Star
+                                        else -> Icons.Default.StarBorder
+                                    },
                                     contentDescription = null,
-                                    tint = if (isFavorite) AccentRose else TextSecondary
+                                    tint = if (isFavorite) {
+                                        if (useHeartRating) AccentRose else AccentAmber
+                                    } else TextSecondary
                                 )
                             },
                             onClick = {
@@ -430,13 +443,20 @@ fun SongItem(
                                 } else {
                                     scope.launch {
                                         try {
-                                            if (isFavorite) {
-                                                SubsonicClient.getApi().unstar(song.id)
+                                            val api = SubsonicClient.getApi()
+                                            val response = if (useHeartRating) {
+                                                api.setRating(song.id, if (isFavorite) 0 else 5)
+                                            } else if (isFavorite) {
+                                                api.unstar(song.id)
                                             } else {
-                                                SubsonicClient.getApi().star(song.id)
+                                                api.star(song.id)
                                             }
-                                            isFavorite = !isFavorite
-                                        } catch (_: Exception) {}
+                                            if (response.subsonicResponse.status == "ok") {
+                                                isFavorite = !isFavorite
+                                            }
+                                        } catch (e: Exception) {
+                                            android.util.Log.e("SongItem", "Could not update song favorite state", e)
+                                        }
                                     }
                                 }
                                 showMenu = false

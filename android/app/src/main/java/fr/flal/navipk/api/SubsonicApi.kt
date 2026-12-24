@@ -14,6 +14,17 @@ interface SubsonicApi {
         @Query("offset") offset: Int = 0
     ): SubsonicResponse
 
+    @GET("rest/getSong.view")
+    suspend fun getSong(
+        @Query("id") id: String
+    ): SubsonicResponse
+
+    @GET("rest/setRating.view")
+    suspend fun setRating(
+        @Query("id") id: String,
+        @Query("rating") rating: Int
+    ): SubsonicResponse
+
     @GET("rest/getAlbum.view")
     suspend fun getAlbum(
         @Query("id") id: String
@@ -34,6 +45,13 @@ interface SubsonicApi {
         @Query("albumCount") albumCount: Int = 20,
         @Query("songCount") songCount: Int = 20,
         @Query("songOffset") songOffset: Int = 0
+    ): SubsonicResponse
+
+    @GET("rest/getSongList2.view")
+    suspend fun getSongList2(
+        @Query("type") type: String = "alphabeticalByName",
+        @Query("size") size: Int = 500,
+        @Query("offset") offset: Int = 0
     ): SubsonicResponse
 
     @GET("rest/getRandomSongs.view")

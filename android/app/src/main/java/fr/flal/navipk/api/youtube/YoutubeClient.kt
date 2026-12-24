@@ -11,19 +11,22 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 
 object YoutubeClient {
 
     private const val TAG = "YoutubeClient"
 
     // Cache: videoUrl -> Pair(streamUrl, expiryTimestamp)
-    private val streamUrlCache = mutableMapOf<String, Pair<String, Long>>()
-    private const val CACHE_DURATION_MS = 4 * 60 * 60 * 1000L // 4 hours
+    private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
+    // Signed YouTube CDN URLs can expire during long app sessions.
+    private const val CACHE_DURATION_MS = 20 * 60 * 1000L // 20 minutes
     private const val YTM_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
     private val ytmHttp = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -37,7 +40,11 @@ object YoutubeClient {
 
     suspend fun search(query: String): List<Song> = withContext(Dispatchers.IO) {
         try {
-            val extractor = ServiceList.YouTube.getSearchExtractor(query)
+            val extractor = ServiceList.YouTube.getSearchExtractor(
+                query,
+                listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
+                ""
+            )
             extractor.fetchPage()
             extractor.initialPage.items
                 .filterIsInstance<StreamInfoItem>()
@@ -52,7 +59,7 @@ object YoutubeClient {
                 }
         } catch (e: Exception) {
             Log.e(TAG, "Search failed for '$query'", e)
-            emptyList()
+            throw e
         }
     }
 
@@ -272,39 +279,46 @@ object YoutubeClient {
         }
     }
 
-    suspend fun getStreamUrl(videoUrl: String): String = withContext(Dispatchers.IO) {
+    suspend fun getStreamUrl(videoUrl: String, forceRefresh: Boolean = false): String = withContext(Dispatchers.IO) {
+        if (forceRefresh) streamUrlCache.remove(videoUrl)
         getCachedStreamUrl(videoUrl)?.let { return@withContext it }
 
-        Log.d(TAG, "Resolving stream URL for: $videoUrl")
-
-        // Use StreamInfo.getInfo() for robust extraction (handles consent, errors, retries)
-        val info = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+        Log.d(TAG, "Resolving fresh stream URL for: $videoUrl")
+        val info = try {
+            StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+        } catch (e: Exception) {
+            Log.e(TAG, "NewPipe could not extract a YouTube stream for $videoUrl", e)
+            val detail = e.cause?.localizedMessage ?: e.localizedMessage ?: e.javaClass.simpleName
+            throw IllegalStateException("YouTube stream extraction failed: $detail", e)
+        }
 
         Log.d(TAG, "Audio streams: ${info.audioStreams.size}, Video streams: ${info.videoStreams.size}")
-
-        // Try audio-only streams first (sorted by bitrate, best first)
-        var streamUrl = info.audioStreams
-            .filter { it.content.isNotBlank() }
-            .sortedByDescending { it.averageBitrate }
-            .firstOrNull()
-            ?.content
-
-        // Fallback to progressive video+audio streams
-        if (streamUrl.isNullOrBlank()) {
-            Log.d(TAG, "No audio-only streams, falling back to video streams")
-            streamUrl = info.videoStreams
-                .filter { !it.isVideoOnly && it.content.isNotBlank() }
-                .firstOrNull()
-                ?.content
-        }
-
-        if (streamUrl.isNullOrBlank()) {
-            throw Exception("No playable streams found for $videoUrl")
-        }
-
+        val selectedAudio = info.audioStreams.filter { it.content.isNotBlank() && it.isUrl }
+            .sortedByDescending { it.averageBitrate }.firstOrNull()
+        val streamUrl = selectedAudio?.content ?: info.videoStreams
+            .filter { !it.isVideoOnly && it.content.isNotBlank() && it.isUrl }.firstOrNull()?.content
+        if (streamUrl.isNullOrBlank()) throw IllegalStateException("YouTube returned no direct downloadable stream.")
         Log.d(TAG, "Stream URL resolved (${streamUrl.length} chars)")
         streamUrlCache[videoUrl] = Pair(streamUrl, System.currentTimeMillis() + CACHE_DURATION_MS)
         streamUrl
+    }
+
+    data class DownloadStream(val url: String, val suffix: String, val mimeType: String)
+
+    /** Extract a fresh direct audio URL and retain NewPipe's authoritative media format. */
+    suspend fun getDownloadStream(videoUrl: String): DownloadStream = withContext(Dispatchers.IO) {
+        val info = try { StreamInfo.getInfo(ServiceList.YouTube, videoUrl) }
+        catch (e: Exception) {
+            Log.e(TAG, "Could not extract download stream for $videoUrl", e)
+            throw IllegalStateException("YouTube could not prepare this download: ${e.cause?.localizedMessage ?: e.localizedMessage ?: e.javaClass.simpleName}", e)
+        }
+        val audio = info.audioStreams.filter { it.content.isNotBlank() && it.isUrl }
+            .sortedByDescending { it.averageBitrate }.firstOrNull()
+            ?: throw IllegalStateException("YouTube did not provide a direct audio-only download stream.")
+        val format = audio.format ?: throw IllegalStateException("YouTube did not identify the audio format.")
+        val suffix = format.suffix.lowercase().filter { it.isLetterOrDigit() }
+        if (suffix.isBlank()) throw IllegalStateException("YouTube returned an unsupported audio format.")
+        DownloadStream(audio.content, suffix, format.mimeType)
     }
 
     data class YouTubePlaylistResult(val name: String, val songs: List<Song>)

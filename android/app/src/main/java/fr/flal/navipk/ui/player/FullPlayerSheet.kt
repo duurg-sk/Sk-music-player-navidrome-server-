@@ -1,6 +1,7 @@
 package fr.flal.navipk.ui.player
 
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,12 +37,13 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
-import coil.compose.AsyncImage
+import fr.flal.navipk.ui.components.CachedArtworkImage
 import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.api.coverArtUrl
 import fr.flal.navipk.api.isYoutube
@@ -80,14 +84,11 @@ fun FullPlayerSheet(
                 .statusBarsPadding()
         ) {
             if (coverUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                AsyncImage(
-                    model = coverUrl,
+                CachedArtworkImage(
+                    imageUrl = coverUrl,
+                    cacheKey = "player-background-" + (song?.coverArt ?: song?.id ?: "empty") + "-500",
                     contentDescription = null,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(60.dp),
-                    contentScale = ContentScale.Crop,
-                    alpha = 0.35f
+                    modifier = Modifier.fillMaxSize().blur(60.dp)
                 )
             }
 
@@ -129,13 +130,30 @@ private fun NowPlayingContent(
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     val ytFavIds by YouTubeLibraryManager.favoriteSongIds.collectAsState()
-    var isFavorite by remember {
-        mutableStateOf(
-            if (song?.isYoutube == true) YouTubeLibraryManager.isFavorite(song.id) else false
-        )
+    var isStarred by remember(song?.id) { mutableStateOf(false) }
+    var isHearted by remember(song?.id) { mutableStateOf(false) }
+
+    LaunchedEffect(song?.id) {
+        val currentSong = song ?: return@LaunchedEffect
+        if (!currentSong.isYoutube) {
+            try {
+                val api = SubsonicClient.getApi()
+                val details = api.getSong(currentSong.id).subsonicResponse.song
+                isHearted = (details?.userRating ?: currentSong.userRating ?: 0) >= 5
+                isStarred = api.getStarred2().subsonicResponse.starred2?.song
+                    .orEmpty().any { it.id == currentSong.id }
+            } catch (e: Exception) {
+                isStarred = false
+                isHearted = (currentSong.userRating ?: 0) >= 5
+            }
+        }
     }
-    if (song?.isYoutube == true) {
-        isFavorite = song.id in ytFavIds
+
+    LaunchedEffect(song?.id, ytFavIds) {
+        if (song?.isYoutube == true) {
+            isHearted = song.id in ytFavIds
+            isStarred = false
+        }
     }
     val scope = rememberCoroutineScope()
 
@@ -205,21 +223,47 @@ private fun NowPlayingContent(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        Crossfade(
-            targetState = coverUrl,
-            label = "albumArt"
-        ) { url ->
-            AsyncImage(
-                model = url,
-                contentDescription = song?.title,
-                modifier = Modifier
-                    .fillMaxWidth(0.80f)
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(28.dp))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
-                    .background(CardDark),
-                contentScale = ContentScale.Crop
-            )
+        Box(
+            modifier = Modifier.fillMaxWidth(0.80f).aspectRatio(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            Crossfade(targetState = coverUrl, label = "albumArt") { url ->
+                CachedArtworkImage(
+                    imageUrl = url,
+                    cacheKey = "player-cover-" + (song?.coverArt ?: song?.id ?: "empty") + "-500",
+                    contentDescription = song?.title,
+                    modifier = Modifier.fillMaxSize()
+                        .clip(RoundedCornerShape(28.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
+                        .background(CardDark)
+                )
+            }
+            if (playerState.isBuffering || playerState.isLoadingYoutube || playerState.isRetryingPlayback) {
+                Surface(
+                    color = NearBlack.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentBlue
+                        )
+                        Text(
+                            if (playerState.isLoadingYoutube) "Loading YouTube audio…"
+                            else if (playerState.isRetryingPlayback) "Retrying…"
+                            else "Buffering…",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(28.dp))
@@ -268,10 +312,20 @@ private fun NowPlayingContent(
         Spacer(modifier = Modifier.height(22.dp))
 
         // Seek slider with blue accent matching preview
+        var isSeeking by remember(song?.id) { mutableStateOf(false) }
+        var sliderFraction by remember(song?.id) { mutableFloatStateOf(0f) }
         Slider(
-            value = if (duration > 0) currentPosition.toFloat() / duration.toFloat() else 0f,
+            value = if (isSeeking) sliderFraction
+                else if (duration > 0) (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f,
             onValueChange = { fraction ->
-                PlayerManager.seekTo((fraction * duration).toLong())
+                sliderFraction = fraction
+                isSeeking = true
+            },
+            onValueChangeFinished = {
+                if (isSeeking) {
+                    PlayerManager.seekTo((sliderFraction * duration).toLong())
+                    isSeeking = false
+                }
             },
             modifier = Modifier.fillMaxWidth(),
             colors = SliderDefaults.colors(
@@ -286,7 +340,7 @@ private fun NowPlayingContent(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = formatTime(currentPosition),
+                text = formatTime(if (isSeeking) (sliderFraction * duration).toLong() else currentPosition),
                 fontSize = 11.sp,
                 color = OnPlayerSecondary
             )
@@ -295,6 +349,47 @@ private fun NowPlayingContent(
                 fontSize = 11.sp,
                 color = OnPlayerSecondary
             )
+        }
+
+        if (playerState.isRetryingPlayback || playerState.playbackError != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                color = AccentRose.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (playerState.isRetryingPlayback) "Retrying playback…" else "Playback interrupted",
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (!playerState.isRetryingPlayback) {
+                            Text(
+                                playerState.playbackError.orEmpty(),
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    if (!playerState.isRetryingPlayback) {
+                        TextButton(onClick = { PlayerManager.retryCurrentPlayback() }) {
+                            Text("Retry", color = AccentBlue)
+                        }
+                    } else {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentBlue
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -381,6 +476,14 @@ private fun NowPlayingContent(
         // Action bar
         val cachedSongIds by CacheManager.cachedSongIds.collectAsState()
         val downloadStates by CacheManager.downloadStates.collectAsState()
+        val downloadErrors by CacheManager.downloadErrors.collectAsState()
+        val context = LocalContext.current
+        LaunchedEffect(song?.id, song?.id?.let { downloadErrors[it] }) {
+            val error = song?.id?.let { downloadErrors[it] }
+            if (!error.isNullOrBlank()) {
+                Toast.makeText(context, "Download failed: $error", Toast.LENGTH_LONG).show()
+            }
+        }
         val isDownloaded = song != null && (song.id in cachedSongIds || downloadStates[song.id] == DownloadState.DONE)
         val isDownloading = song != null && downloadStates[song.id] == DownloadState.DOWNLOADING
 
@@ -398,55 +501,79 @@ private fun NowPlayingContent(
                 .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                 .padding(vertical = 4.dp)
         ) {
-            IconButton(onClick = {
-                val s = song ?: return@IconButton
-                if (s.isYoutube) {
-                    YouTubeLibraryManager.toggleFavorite(s)
-                } else {
+            IconButton(
+                enabled = song != null && !song.isYoutube,
+                onClick = {
+                    val s = song ?: return@IconButton
                     scope.launch {
                         try {
-                            if (isFavorite) {
-                                SubsonicClient.getApi().unstar(s.id)
-                            } else {
-                                SubsonicClient.getApi().star(s.id)
-                            }
-                            isFavorite = !isFavorite
-                        } catch (_: Exception) {}
+                            val api = SubsonicClient.getApi()
+                            val response = if (isStarred) api.unstar(s.id) else api.star(s.id)
+                            if (response.subsonicResponse.status == "ok") isStarred = !isStarred
+                        } catch (e: Exception) {
+                            android.util.Log.e("FullPlayerSheet", "Could not update Navidrome star", e)
+                        }
                     }
                 }
-            }) {
+            ) {
                 Icon(
-                    imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                    contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                    tint = if (isFavorite) AccentRose else OnPlayerSecondary
+                    imageVector = if (isStarred) Icons.Default.Star else Icons.Default.StarBorder,
+                    contentDescription = if (isStarred) "Remove star" else "Star this song",
+                    tint = if (isStarred) AccentAmber else OnPlayerSecondary
                 )
             }
-            IconButton(onClick = {
-                val s = song ?: return@IconButton
-                if (!isDownloaded && !isDownloading) {
-                    scope.launch {
-                        CacheManager.downloadSong(s)
+            IconButton(
+                onClick = {
+                    val s = song ?: return@IconButton
+                    if (s.isYoutube) {
+                        YouTubeLibraryManager.toggleFavorite(s)
+                    } else {
+                        scope.launch {
+                            try {
+                                val nextRating = if (isHearted) 0 else 5
+                                val response = SubsonicClient.getApi().setRating(s.id, nextRating)
+                                if (response.subsonicResponse.status == "ok") isHearted = !isHearted
+                            } catch (e: Exception) {
+                                android.util.Log.e("FullPlayerSheet", "Could not update Navidrome heart rating", e)
+                            }
+                        }
                     }
                 }
-            }) {
-                if (isDownloading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = AccentBlue
-                    )
-                } else if (isDownloaded) {
-                    Icon(
-                        imageVector = Icons.Default.CheckCircle,
-                        contentDescription = "Downloaded",
-                        tint = AccentEmerald
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Download,
-                        contentDescription = "Download",
-                        tint = OnPlayerSecondary
-                    )
+            ) {
+                Icon(
+                    imageVector = if (isHearted) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                    contentDescription = if (isHearted) "Remove heart like" else "Like this song",
+                    tint = if (isHearted) AccentRose else OnPlayerSecondary
+                )
+            }
+            // YouTube streams are not downloadable in this app; keep offline downloads for Navidrome.
+            if (song?.isYoutube != true) {
+                IconButton(
+                    enabled = song != null && !isDownloaded && !isDownloading,
+                    onClick = {
+                        val s = song ?: return@IconButton
+                        CacheManager.enqueueDownload(s)
+                    }
+                ) {
+                    if (isDownloading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentBlue
+                        )
+                    } else if (isDownloaded) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Downloaded",
+                            tint = AccentEmerald
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = "Download",
+                            tint = OnPlayerSecondary
+                        )
+                    }
                 }
             }
 

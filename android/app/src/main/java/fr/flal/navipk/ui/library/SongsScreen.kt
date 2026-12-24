@@ -51,6 +51,7 @@ fun SongsScreen(
 ) {
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var sortOption by remember { mutableStateOf(SongSortOption.TITLE_ASC) }
     val scope = rememberCoroutineScope()
@@ -58,23 +59,37 @@ fun SongsScreen(
     fun loadSongs() {
         scope.launch {
             isLoading = true
+            loadError = null
             try {
-                val res = runCatching {
-                    SubsonicClient.getApi().search3(
+                val api = SubsonicClient.getApi()
+                val allSongs = LinkedHashMap<String, Song>()
+                val pageSize = 500
+                var offset = 0
+                while (true) {
+                    // Navidrome does not implement getSongList2. Its documented
+                    // full-library sync path is search3 with an empty query.
+                    val response = api.search3(
                         query = "",
                         artistCount = 0,
                         albumCount = 0,
-                        songCount = 2000
+                        songCount = pageSize,
+                        songOffset = offset
                     )
-                }.getOrNull()
-                val fetched = res?.subsonicResponse?.searchResult3?.song.orEmpty()
-                if (fetched.isNotEmpty()) {
-                    songs = fetched
-                } else {
-                    val rnd = SubsonicClient.getApi().getRandomSongs(500)
-                    songs = rnd.subsonicResponse.randomSongs?.song.orEmpty()
+                    val body = response.subsonicResponse
+                    if (body.status != "ok") {
+                        throw IllegalStateException(body.error?.message ?: "The server could not load the song catalogue.")
+                    }
+                    val page = body.searchResult3?.song.orEmpty()
+                    if (page.isEmpty()) break
+                    val previousCount = allSongs.size
+                    page.forEach { song -> allSongs.putIfAbsent(song.id, song) }
+                    if (allSongs.size == previousCount || page.size < pageSize) break
+                    offset += page.size
                 }
-            } catch (_: Exception) {
+                songs = allSongs.values.toList()
+                if (songs.isEmpty()) loadError = "Your server returned an empty song catalogue."
+            } catch (e: Exception) {
+                loadError = e.localizedMessage ?: "Could not load your songs. Check your connection and try again."
             } finally {
                 isLoading = false
             }
@@ -257,6 +272,17 @@ fun SongsScreen(
             isLoading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = AccentBlue)
+                }
+            }
+            loadError != null -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(loadError ?: "Could not load songs", color = TextSecondary, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        TextButton(onClick = { loadSongs() }) {
+                            Text("Try again", color = AccentBlue)
+                        }
+                    }
                 }
             }
             displayedSongs.isEmpty() -> {

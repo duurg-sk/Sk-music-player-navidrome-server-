@@ -27,7 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import fr.flal.navipk.ui.components.CachedArtworkImage
 import fr.flal.navipk.api.coverArtUrl
 import fr.flal.navipk.player.PlayerManager
 import fr.flal.navipk.player.PlayerState
@@ -119,14 +119,13 @@ fun MiniPlayer(
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                AsyncImage(
-                    model = song.coverArtUrl(120),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(48.dp)
+                CachedArtworkImage(
+                    imageUrl = song.coverArtUrl(120),
+                    cacheKey = "player-cover-" + (song.coverArt ?: song.id) + "-120",
+                    contentDescription = song.title,
+                    modifier = Modifier.size(48.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(SurfaceVariantDark),
-                    contentScale = ContentScale.Crop
+                        .background(SurfaceVariantDark)
                 )
 
                 Column(
@@ -150,24 +149,39 @@ fun MiniPlayer(
                     )
                 }
 
-                Crossfade(
-                    targetState = playerState.isPlaying,
-                    label = "playPause"
-                ) { isPlaying ->
+                if (playerState.isBuffering || playerState.isLoadingYoutube || playerState.isRetryingPlayback) {
                     Box(
-                        modifier = Modifier
-                            .size(38.dp)
+                        modifier = Modifier.size(38.dp)
                             .clip(RoundedCornerShape(11.dp))
                             .background(AccentBlue)
                             .clickable { PlayerManager.togglePlayPause() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = NearBlack,
-                            modifier = Modifier.size(20.dp)
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = NearBlack
                         )
+                    }
+                } else {
+                    Crossfade(
+                        targetState = playerState.isPlaying,
+                        label = "playPause"
+                    ) { isPlaying ->
+                        Box(
+                            modifier = Modifier.size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(AccentBlue)
+                                .clickable { PlayerManager.togglePlayPause() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = NearBlack,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
 

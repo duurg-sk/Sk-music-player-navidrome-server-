@@ -13,9 +13,16 @@ class PreferencesManager(context: Context) {
         private const val SECURE_PREFS_NAME = "sk_music_player_secure_prefs"
     }
 
-    private val prefs: SharedPreferences = createPreferences(context)
+    // Non-sensitive preferences remain in ordinary storage. Credentials are stored separately.
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val securePrefs: SharedPreferences? = createSecurePreferences(context)
 
-    private fun createPreferences(context: Context): SharedPreferences {
+    init {
+        migrateLegacyPassword()
+    }
+
+    private fun createSecurePreferences(context: Context): SharedPreferences? {
         return try {
             val masterKeyAlias = androidx.security.crypto.MasterKeys.getOrCreate(
                 androidx.security.crypto.MasterKeys.AES256_GCM_SPEC
@@ -27,10 +34,23 @@ class PreferencesManager(context: Context) {
                 androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
-        } catch (e: Throwable) {
-            Log.w("PreferencesManager", "Falling back to standard SharedPreferences: ${e.message}")
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        } catch (e: Exception) {
+            // Never fall back to plaintext storage for passwords.
+            Log.e("PreferencesManager", "Encrypted credential storage is unavailable; credentials will not be persisted.", e)
+            null
         }
+    }
+
+    private fun migrateLegacyPassword() {
+        val legacyPassword = prefs.getString("password", null) ?: return
+        if (legacyPassword.isNotEmpty()) {
+            val migrated = securePrefs?.edit()?.putString("password", legacyPassword)?.commit() == true
+            if (!migrated) {
+                Log.w("PreferencesManager", "Could not migrate the old password to encrypted storage; user must sign in again.")
+            }
+        }
+        // Remove any password previously written by the old plaintext fallback.
+        prefs.edit().remove("password").commit()
     }
 
     fun save(serverUrl: String, username: String, password: String) {
@@ -39,8 +59,14 @@ class PreferencesManager(context: Context) {
         prefs.edit()
             .putString("server_url", cleanUrl)
             .putString("username", cleanUser)
-            .putString("password", password)
             .apply()
+
+        val encrypted = securePrefs
+            ?: throw IllegalStateException("Secure credential storage is unavailable. Your password was not saved; please try again after restarting the app.")
+        val saved = encrypted.edit().putString("password", password).commit()
+        if (!saved) {
+            throw IllegalStateException("Your password could not be saved securely. Please try again.")
+        }
     }
 
     fun getServerUrl(): String {
@@ -52,7 +78,8 @@ class PreferencesManager(context: Context) {
         val saved = prefs.getString("username", "")
         return if (saved.isNullOrBlank()) DEFAULT_USERNAME else saved
     }
-    fun getPassword(): String = prefs.getString("password", "") ?: ""
+
+    fun getPassword(): String = securePrefs?.getString("password", "") ?: ""
 
     fun isLoggedIn(): Boolean {
         return getServerUrl().isNotBlank() && getUsername().isNotBlank() && getPassword().isNotBlank()
@@ -73,7 +100,6 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean("save_recommendations_playlist", enabled).apply()
     }
 
-
     fun getMaxCacheSizeMb(): Int = prefs.getInt("max_cache_size_mb", 1024)
 
     fun setMaxCacheSizeMb(sizeMb: Int) {
@@ -88,5 +114,6 @@ class PreferencesManager(context: Context) {
 
     fun clear() {
         prefs.edit().clear().apply()
+        securePrefs?.edit()?.clear()?.apply()
     }
 }

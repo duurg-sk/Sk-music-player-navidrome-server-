@@ -17,10 +17,12 @@ data class SubsonicResponseBody(
     val artist: ArtistWithAlbums? = null,
     val searchResult3: SearchResult3? = null,
     val randomSongs: RandomSongs? = null,
+    val songList2: SongList2Container? = null,
     val starred2: Starred2? = null,
     val playlists: PlaylistsContainer? = null,
     val playlist: PlaylistWithSongs? = null,
-    val similarSongs2: SimilarSongs2? = null
+    val similarSongs2: SimilarSongs2? = null,
+    val song: Song? = null
 )
 
 data class SubsonicError(
@@ -61,6 +63,7 @@ data class Song(
     val title: String,
     val album: String? = null,
     val artist: String? = null,
+    val artistId: String? = null,
     val albumId: String? = null,
     val coverArt: String? = null,
     val duration: Int? = null,
@@ -69,7 +72,8 @@ data class Song(
     val genre: String? = null,
     val size: Long? = null,
     val suffix: String? = null,
-    val bitRate: Int? = null
+    val bitRate: Int? = null,
+    val userRating: Int? = null
 )
 
 // Artists
@@ -102,6 +106,9 @@ data class SearchResult3(
     val album: List<Album>? = null,
     val song: List<Song>? = null
 )
+
+// Song list paging
+data class SongList2Container(val song: List<Song>? = null)
 
 // Random Songs
 data class RandomSongs(

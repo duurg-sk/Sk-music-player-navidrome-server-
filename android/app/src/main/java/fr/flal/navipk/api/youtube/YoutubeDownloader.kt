@@ -6,15 +6,11 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
 
 class YoutubeDownloader : Downloader() {
 
-    companion object {
-        private const val USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; rv:91.0) Gecko/20100101 Firefox/91.0"
-    }
-
-    private val cookies = mutableMapOf<String, String>().apply {
+private val cookies = ConcurrentHashMap<String, String>().apply {
         // Pre-set EU consent cookie to bypass consent page
         put("CONSENT", "PENDING+999")
     }
@@ -29,10 +25,7 @@ class YoutubeDownloader : Downloader() {
             .url(request.url())
             .method(request.httpMethod(), request.dataToSend()?.toRequestBody())
 
-        // Browser User-Agent (YouTube serves different pages based on UA)
-        requestBuilder.header("User-Agent", USER_AGENT)
-
-        // Send stored cookies
+// Send stored cookies
         val cookieHeader = cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
         if (cookieHeader.isNotEmpty()) {
             requestBuilder.addHeader("Cookie", cookieHeader)
