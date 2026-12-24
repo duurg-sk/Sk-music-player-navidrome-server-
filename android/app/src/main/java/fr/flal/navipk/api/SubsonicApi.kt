@@ -14,6 +14,17 @@ interface SubsonicApi {
         @Query("offset") offset: Int = 0
     ): SubsonicResponse
 
+    @GET("rest/getSong.view")
+    suspend fun getSong(
+        @Query("id") id: String
+    ): SubsonicResponse
+
+    @GET("rest/setRating.view")
+    suspend fun setRating(
+        @Query("id") id: String,
+        @Query("rating") rating: Int
+    ): SubsonicResponse
+
     @GET("rest/getAlbum.view")
     suspend fun getAlbum(
         @Query("id") id: String

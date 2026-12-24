@@ -45,7 +45,8 @@ data class PlayerState(
     val isLoadingYoutube: Boolean = false,
     val isAutoplayEnabled: Boolean = true,
     val playbackError: String? = null,
-    val isRetryingPlayback: Boolean = false
+    val isRetryingPlayback: Boolean = false,
+    val isBuffering: Boolean = false
 )
 
 object PlayerManager {
@@ -281,6 +282,7 @@ object PlayerManager {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                _state.value = _state.value.copy(isBuffering = playbackState == Player.STATE_BUFFERING)
                 if (playbackState == Player.STATE_ENDED) {
                     val controller = mediaController ?: return
                     // STATE_ENDED can reset currentPosition; report the full duration
@@ -311,6 +313,7 @@ object PlayerManager {
                 } else {
                     _state.value = _state.value.copy(
                         isRetryingPlayback = false,
+                        isBuffering = false,
                         playbackError = "Couldn't play \"${song.title}\". ${error.message ?: "Please try again."}"
                     )
                 }
@@ -338,7 +341,8 @@ object PlayerManager {
                     currentIndex = index,
                     duration = mediaController?.duration ?: 0L,
                     playbackError = null,
-                    isRetryingPlayback = false
+                    isRetryingPlayback = false,
+                    isBuffering = mediaController?.playbackState == Player.STATE_BUFFERING
                 )
                 // Trigger Smart Autoplay when queue is short
                 SmartAutoplayManager.onTrackChanged(song, queue, index)
@@ -357,12 +361,12 @@ object PlayerManager {
 
     private fun retryPlayback(song: Song) {
         val controller = mediaController ?: return
-        _state.value = _state.value.copy(playbackError = null, isRetryingPlayback = true)
+        _state.value = _state.value.copy(playbackError = null, isRetryingPlayback = true, isBuffering = true)
         scope.launch {
             try {
                 // Re-resolve expiring YouTube URLs; Navidrome streams are rebuilt from current credentials.
                 val uri = if (song.isYoutube) {
-                    withContext(Dispatchers.IO) { YoutubeClient.getStreamUrl(song.youtubeId) }
+                    withContext(Dispatchers.IO) { YoutubeClient.getStreamUrl(song.youtubeId, forceRefresh = true) }
                 } else {
                     CacheManager.getPlaybackUri(song.id)
                 }
@@ -378,6 +382,7 @@ object PlayerManager {
                 Log.e("PlayerManager", "Could not retry playback for ${song.id}", e)
                 _state.value = _state.value.copy(
                     isRetryingPlayback = false,
+                    isBuffering = false,
                     playbackError = "Couldn't reload \"${song.title}\". ${e.localizedMessage ?: "Check your connection and retry."}"
                 )
             }
@@ -431,29 +436,39 @@ object PlayerManager {
 
     fun playSong(song: Song, queue: List<Song>, isShuffled: Boolean = false) {
         val controller = mediaController ?: return
-        if (!isShuffled) {
-            originalQueue = queue
-        }
+        if (!isShuffled) originalQueue = queue
 
+        val startIndex = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         val hasYoutube = queue.any { it.isYoutube }
         if (hasYoutube) {
-            _state.value = _state.value.copy(isLoadingYoutube = true)
+            controller.pause()
+            _state.value = _state.value.copy(
+                currentSong = song,
+                queue = queue,
+                currentIndex = startIndex,
+                isPlaying = false,
+                isLoadingYoutube = true,
+                isBuffering = true,
+                playbackError = null,
+                isRetryingPlayback = false,
+                isShuffled = isShuffled
+            )
             scope.launch {
                 try {
-                    // Resolve clicked song + next 2-3 in parallel
-                    val startIndex = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
-                    val toResolve = queue.filterIndexed { i, s ->
-                        s.isYoutube && i >= startIndex && i < startIndex + 4
+                    val toResolve = queue.filterIndexed { i, item ->
+                        item.isYoutube && i >= startIndex && i < startIndex + 4
                     }
-                    toResolve.map { s ->
+                    val resolutionResults = toResolve.map { item ->
                         async(Dispatchers.IO) {
-                            try {
-                                YoutubeClient.getStreamUrl(s.youtubeId)
-                            } catch (e: Exception) {
-                                Log.e("PlayerManager", "Failed to resolve YouTube URL for: ${s.title}", e)
-                            }
+                            item.id to runCatching { YoutubeClient.getStreamUrl(item.youtubeId) }
                         }
-                    }.awaitAll()
+                    }.awaitAll().toMap()
+
+                    if (song.isYoutube) {
+                        val currentResult = resolutionResults[song.id]
+                            ?: runCatching { YoutubeClient.getStreamUrl(song.youtubeId) }
+                        currentResult.getOrElse { throw it }
+                    }
 
                     val mediaItems = queue.map { buildMediaItem(it) }
                     controller.setMediaItems(mediaItems, startIndex, 0L)
@@ -467,29 +482,35 @@ object PlayerManager {
                         isPlaying = true,
                         isShuffled = isShuffled,
                         isLoadingYoutube = false,
+                        isBuffering = controller.playbackState == Player.STATE_BUFFERING,
                         playbackError = null,
                         isRetryingPlayback = false
                     )
-                    // The media transition callback can fire before PlayerState is updated.
-                    // Notify autoplay again now that the authoritative queue is available.
                     SmartAutoplayManager.onTrackChanged(song, queue, startIndex)
 
-                    // Resolve remaining YouTube songs in background
-                    val remaining = queue.filterIndexed { i, s ->
-                        s.isYoutube && (i < startIndex || i >= startIndex + 4)
+                    val remaining = queue.filterIndexed { i, item ->
+                        item.isYoutube && (i < startIndex || i >= startIndex + 4)
                     }
-                    for (s in remaining) {
+                    for (item in remaining) {
                         scope.launch(Dispatchers.IO) {
-                            try { YoutubeClient.getStreamUrl(s.youtubeId) } catch (_: Exception) {}
+                            try { YoutubeClient.getStreamUrl(item.youtubeId) } catch (e: Exception) {
+                                Log.w("PlayerManager", "Could not pre-resolve queued YouTube track ${item.title}: ${e.localizedMessage}")
+                            }
                         }
                     }
-                } catch (_: Exception) {
-                    _state.value = _state.value.copy(isLoadingYoutube = false)
+                } catch (e: Exception) {
+                    Log.e("PlayerManager", "Failed to prepare YouTube playback for ${song.title}", e)
+                    _state.value = _state.value.copy(
+                        isPlaying = false,
+                        isLoadingYoutube = false,
+                        isBuffering = false,
+                        isRetryingPlayback = false,
+                        playbackError = "Couldn't load YouTube audio for \"${song.title}\". ${e.cause?.localizedMessage ?: e.localizedMessage ?: "Try again later."}"
+                    )
                 }
             }
         } else {
             val mediaItems = queue.map { buildMediaItem(it) }
-            val startIndex = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
             controller.setMediaItems(mediaItems, startIndex, 0L)
             controller.prepare()
             controller.play()
@@ -500,10 +521,10 @@ object PlayerManager {
                 currentIndex = startIndex,
                 isPlaying = true,
                 isShuffled = isShuffled,
+                isBuffering = controller.playbackState == Player.STATE_BUFFERING,
                 playbackError = null,
                 isRetryingPlayback = false
             )
-            // Also evaluate short queues immediately after state is synchronized.
             SmartAutoplayManager.onTrackChanged(song, queue, startIndex)
         }
     }

@@ -21,7 +21,8 @@ data class SubsonicResponseBody(
     val starred2: Starred2? = null,
     val playlists: PlaylistsContainer? = null,
     val playlist: PlaylistWithSongs? = null,
-    val similarSongs2: SimilarSongs2? = null
+    val similarSongs2: SimilarSongs2? = null,
+    val song: Song? = null
 )
 
 data class SubsonicError(
@@ -70,7 +71,8 @@ data class Song(
     val genre: String? = null,
     val size: Long? = null,
     val suffix: String? = null,
-    val bitRate: Int? = null
+    val bitRate: Int? = null,
+    val userRating: Int? = null
 )
 
 // Artists

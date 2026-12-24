@@ -23,7 +23,8 @@ object YoutubeClient {
 
     // Cache: videoUrl -> Pair(streamUrl, expiryTimestamp)
     private val streamUrlCache = mutableMapOf<String, Pair<String, Long>>()
-    private const val CACHE_DURATION_MS = 4 * 60 * 60 * 1000L // 4 hours
+    // Signed YouTube CDN URLs can expire during long app sessions.
+    private const val CACHE_DURATION_MS = 20 * 60 * 1000L // 20 minutes
     private const val YTM_API_KEY = "AIzaSyC9XL3ZjWddXya6X74dJoCTL-WEYFDNX30"
     private val ytmHttp = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -272,26 +273,28 @@ object YoutubeClient {
         }
     }
 
-    suspend fun getStreamUrl(videoUrl: String): String = withContext(Dispatchers.IO) {
+    suspend fun getStreamUrl(videoUrl: String, forceRefresh: Boolean = false): String = withContext(Dispatchers.IO) {
+        if (forceRefresh) streamUrlCache.remove(videoUrl)
         getCachedStreamUrl(videoUrl)?.let { return@withContext it }
 
-        Log.d(TAG, "Resolving stream URL for: $videoUrl")
-
-        // Use StreamInfo.getInfo() for robust extraction (handles consent, errors, retries)
-        val info = StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+        Log.d(TAG, "Resolving fresh stream URL for: $videoUrl")
+        val info = try {
+            StreamInfo.getInfo(ServiceList.YouTube, videoUrl)
+        } catch (e: Exception) {
+            Log.e(TAG, "NewPipe could not extract a YouTube stream for $videoUrl", e)
+            val detail = e.cause?.localizedMessage ?: e.localizedMessage ?: e.javaClass.simpleName
+            throw IllegalStateException("YouTube stream extraction failed: $detail", e)
+        }
 
         Log.d(TAG, "Audio streams: ${info.audioStreams.size}, Video streams: ${info.videoStreams.size}")
-
-        // Try audio-only streams first (sorted by bitrate, best first)
         var streamUrl = info.audioStreams
             .filter { it.content.isNotBlank() }
             .sortedByDescending { it.averageBitrate }
             .firstOrNull()
             ?.content
 
-        // Fallback to progressive video+audio streams
         if (streamUrl.isNullOrBlank()) {
-            Log.d(TAG, "No audio-only streams, falling back to video streams")
+            Log.d(TAG, "No audio-only streams, falling back to progressive video streams")
             streamUrl = info.videoStreams
                 .filter { !it.isVideoOnly && it.content.isNotBlank() }
                 .firstOrNull()
@@ -299,7 +302,7 @@ object YoutubeClient {
         }
 
         if (streamUrl.isNullOrBlank()) {
-            throw Exception("No playable streams found for $videoUrl")
+            throw IllegalStateException("YouTube returned no playable audio or progressive stream for this video.")
         }
 
         Log.d(TAG, "Stream URL resolved (${streamUrl.length} chars)")

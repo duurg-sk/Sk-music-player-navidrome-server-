@@ -66,16 +66,20 @@ fun SongsScreen(
                 val pageSize = 500
                 var offset = 0
                 while (true) {
-                    val response = api.getSongList2(
-                        type = "alphabeticalByName",
-                        size = pageSize,
-                        offset = offset
+                    // Navidrome does not implement getSongList2. Its documented
+                    // full-library sync path is search3 with an empty query.
+                    val response = api.search3(
+                        query = "",
+                        artistCount = 0,
+                        albumCount = 0,
+                        songCount = pageSize,
+                        songOffset = offset
                     )
                     val body = response.subsonicResponse
                     if (body.status != "ok") {
                         throw IllegalStateException(body.error?.message ?: "The server could not load the song catalogue.")
                     }
-                    val page = body.songList2?.song.orEmpty()
+                    val page = body.searchResult3?.song.orEmpty()
                     if (page.isEmpty()) break
                     val previousCount = allSongs.size
                     page.forEach { song -> allSongs.putIfAbsent(song.id, song) }

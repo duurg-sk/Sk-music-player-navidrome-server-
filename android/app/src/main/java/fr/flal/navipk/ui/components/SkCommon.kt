@@ -31,7 +31,37 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import fr.flal.navipk.ui.theme.*
+
+@Composable
+fun CachedArtworkImage(
+    imageUrl: String?,
+    cacheKey: String,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop
+) {
+    val context = LocalContext.current
+    val request = androidx.compose.runtime.remember(imageUrl, cacheKey, context) {
+        imageUrl?.let {
+            ImageRequest.Builder(context)
+                .data(it)
+                .memoryCacheKey(cacheKey)
+                .diskCacheKey(cacheKey)
+                .crossfade(180)
+                .build()
+        }
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = contentDescription,
+        modifier = modifier,
+        contentScale = contentScale
+    )
+}
 
 @Composable
 fun SkTopBar(
