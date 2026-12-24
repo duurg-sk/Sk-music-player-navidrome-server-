@@ -411,10 +411,19 @@ object PlayerManager {
         val upcoming = queue.drop(currentIndex + 1).take(3)
         for (song in upcoming) {
             if (song.isYoutube && YoutubeClient.getCachedStreamUrl(song.youtubeId) == null) {
-                scope.launch(Dispatchers.IO) {
+                scope.launch {
                     try {
-                        YoutubeClient.getStreamUrl(song.youtubeId)
-                    } catch (_: Exception) {}
+                        withContext(Dispatchers.IO) { YoutubeClient.getStreamUrl(song.youtubeId) }
+                        val controller = mediaController ?: return@launch
+                        val mediaIndex = (0 until controller.mediaItemCount)
+                            .firstOrNull { controller.getMediaItemAt(it).mediaId == song.id }
+                            ?: return@launch
+                        // The queue may have been prepared with an empty URI before extraction
+                        // finished. Replace that item so it is actually playable when reached.
+                        controller.replaceMediaItem(mediaIndex, buildMediaItem(song))
+                    } catch (e: Exception) {
+                        Log.w("PlayerManager", "Could not prepare upcoming YouTube track ${song.title}: ${e.localizedMessage}")
+                    }
                 }
             }
         }
