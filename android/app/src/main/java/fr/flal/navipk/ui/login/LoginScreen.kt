@@ -59,7 +59,7 @@ fun LoginScreen(
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .background(Color(0xFF181820))
+                .background(CardDark)
                 .border(1.dp, SkCardBorderStrong, RoundedCornerShape(20.dp))
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -69,7 +69,7 @@ fun LoginScreen(
                     .size(72.dp)
                     .clip(RoundedCornerShape(18.dp))
                     .background(
-                        Brush.linearGradient(colors = listOf(AccentBlueDark, AccentIndigo))
+                        Brush.linearGradient(colors = listOf(AccentBlue, AccentIndigo))
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -77,7 +77,7 @@ fun LoginScreen(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
                     modifier = Modifier.size(36.dp),
-                    tint = Color.White
+                    tint = NearBlack
                 )
             }
 
