@@ -95,11 +95,19 @@ object CacheManager {
                         // Discard stale index records: otherwise the player marks a missing
                         // audio file as downloaded and disables the Download button.
                         val cachedFile = File(cacheDir, entry.fileName)
-                        if (cachedFile.exists() && cachedFile.length() > 0L) {
+                        val fileExists = cachedFile.exists() && cachedFile.length() > 0L
+                        // Remove legacy YouTube entries that were marked DONE without checking
+                        // whether their contents were actually playable audio.
+                        val validYoutubeAudio = if (fileExists && id.startsWith("yt:")) {
+                            runCatching { validateYoutubeAudioFile(cachedFile, "") }.isSuccess
+                        } else true
+                        if (fileExists && validYoutubeAudio) {
                             // Gson leaves newly added primitive fields at zero when loading old files.
                             index[id] = if (entry.lastAccessedAt <= 0L) {
                                 entry.copy(lastAccessedAt = entry.cachedAt)
                             } else entry
+                        } else if (cachedFile.exists()) {
+                            cachedFile.delete()
                         }
                     }
                 }
