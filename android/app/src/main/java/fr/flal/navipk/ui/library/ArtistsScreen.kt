@@ -36,16 +36,37 @@ fun ArtistsScreen(
 ) {
     var artists by remember { mutableStateOf<List<Artist>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
+        val api = SubsonicClient.getApi()
         try {
-            val response = SubsonicClient.getApi().getArtists()
+            val response = api.getArtists()
             artists = response.subsonicResponse.artists?.index
-                ?.flatMap { it.artist ?: emptyList() } ?: emptyList()
-        } catch (_: Exception) {
-        } finally {
-            isLoading = false
+                ?.flatMap { it.artist ?: emptyList() }
+                .orEmpty()
+                .distinctBy { it.id }
+        } catch (e: Exception) {
+            android.util.Log.w("ArtistsScreen", "getArtists failed; trying search3 artist index", e)
         }
+
+        // Some Subsonic-compatible servers expose artists through search3 even
+        // when getArtists returns an empty or missing index.
+        if (artists.isEmpty()) {
+            try {
+                val fallback = api.search3(query = "", artistCount = 500, albumCount = 0, songCount = 0)
+                artists = fallback.subsonicResponse.searchResult3?.artist
+                    .orEmpty()
+                    .distinctBy { it.id }
+            } catch (e: Exception) {
+                loadError = e.localizedMessage ?: "Could not load artists from your server."
+                android.util.Log.e("ArtistsScreen", "Artist fallback failed", e)
+            }
+        }
+        if (artists.isEmpty() && loadError == null) {
+            loadError = "Your server returned no artist entries. Check that your music files have artist metadata."
+        }
+        isLoading = false
     }
 
     Column(
@@ -96,12 +117,16 @@ fun ArtistsScreen(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = AccentBlue)
             }
+        } else if (artists.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(loadError ?: "No artists found", color = TextSecondary, fontSize = 13.sp)
+            }
         } else {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                items(artists) { artist ->
+                items(artists, key = { it.id }) { artist ->
                     ListItem(
                         colors = ListItemDefaults.colors(
                             containerColor = CardDark,

@@ -537,7 +537,7 @@ private fun NowPlayingContent(
                 )
             }
             IconButton(
-                enabled = song != null && !song.isYoutube && !isDownloaded && !isDownloading,
+                enabled = song != null && !isDownloaded && !isDownloading,
                 onClick = {
                     val s = song ?: return@IconButton
                     scope.launch { CacheManager.downloadSong(s) }

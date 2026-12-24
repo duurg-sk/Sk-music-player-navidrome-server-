@@ -815,8 +815,8 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
                 .background(CardDark)
         ) {
             CachedArtworkImage(
-                imageUrl = album.coverArt?.let { SubsonicClient.getCoverArtUrl(it, 300) },
-                cacheKey = "album-cover-" + (album.coverArt ?: album.id) + "-300",
+                imageUrl = SubsonicClient.getCoverArtUrl(album.coverArt?.takeIf { it.isNotBlank() } ?: album.id, 300),
+                cacheKey = "album-cover-" + (album.coverArt?.takeIf { it.isNotBlank() } ?: album.id) + "-300",
                 contentDescription = album.name,
                 modifier = Modifier.fillMaxSize()
             )

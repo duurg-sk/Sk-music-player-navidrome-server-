@@ -99,13 +99,14 @@ object CacheManager {
     }
 
     fun getPlaybackUri(songId: String): String {
-        if (songId.startsWith("yt:")) {
-            return YoutubeClient.getCachedStreamUrl(songId.removePrefix("yt:")) ?: ""
-        }
+        // Prefer a completed offline file for both Navidrome and YouTube tracks.
         val entry = synchronized(index) { index[songId] }
         if (entry != null) {
             val file = File(cacheDir, entry.fileName)
             if (file.exists()) return file.toURI().toString()
+        }
+        if (songId.startsWith("yt:")) {
+            return YoutubeClient.getCachedStreamUrl(songId.removePrefix("yt:")) ?: ""
         }
         return SubsonicClient.getStreamUrl(songId)
     }
@@ -124,42 +125,62 @@ object CacheManager {
     }
 
     suspend fun downloadSong(song: Song) {
-        // YouTube URLs are temporary stream URLs, not Navidrome file IDs. They must not enter this cache.
-        if (song.isYoutube) {
-            _downloadStates.value = _downloadStates.value - song.id
-            return
-        }
-
         downloadMutex.withLock {
             if (synchronized(index) { index.containsKey(song.id) }) return
             _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DOWNLOADING)
 
-            val suffix = (song.suffix ?: "mp3").lowercase().filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
-            val safeId = song.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val fileName = "$safeId.$suffix"
-            val targetFile = File(cacheDir, fileName)
-            val tempFile = File(cacheDir, "$fileName.part")
-
+            var targetFile: File? = null
+            var tempFile: File? = null
             try {
-                val url = SubsonicClient.getStreamUrl(song.id)
+                // Resolve a fresh signed CDN URL for YouTube; Navidrome uses its authenticated stream endpoint.
+                val url = if (song.isYoutube) {
+                    YoutubeClient.getStreamUrl(song.youtubeId, forceRefresh = true)
+                } else {
+                    SubsonicClient.getStreamUrl(song.id)
+                }
+                val mimeType = if (song.isYoutube) android.net.Uri.parse(url).getQueryParameter("mime").orEmpty() else ""
+                val suffix = if (song.isYoutube) {
+                    when (mimeType.substringBefore(';').lowercase()) {
+                        "audio/mp4" -> "m4a"
+                        "audio/webm" -> "webm"
+                        "audio/mpeg" -> "mp3"
+                        else -> "audio"
+                    }
+                } else {
+                    (song.suffix ?: "mp3").lowercase().filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
+                }
+                val safeId = song.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val fileName = "$safeId.$suffix"
+                val target = File(cacheDir, fileName)
+                val temp = File(cacheDir, "$fileName.part")
+                targetFile = target
+                tempFile = temp
+
                 withContext(Dispatchers.IO) {
-                    tempFile.delete()
-                    val request = Request.Builder().url(url).build()
-                    val response = httpClient.newCall(request).execute()
+                    temp.delete()
+                    val requestBuilder = Request.Builder().url(url)
+                    if (song.isYoutube) {
+                        requestBuilder
+                            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+                            .header("Referer", "https://www.youtube.com/")
+                            .header("Origin", "https://www.youtube.com")
+                            .header("Accept", "*/*")
+                    }
+                    val response = httpClient.newCall(requestBuilder.build()).execute()
                     response.use { resp ->
                         if (!resp.isSuccessful) throw IllegalStateException("Download failed (HTTP ${resp.code})")
                         val body = resp.body ?: throw IllegalStateException("The server returned an empty audio file")
                         body.byteStream().use { input ->
-                            tempFile.outputStream().use { output -> input.copyTo(output) }
+                            temp.outputStream().use { output -> input.copyTo(output) }
                         }
                     }
-                    if (!tempFile.exists() || tempFile.length() == 0L) {
+                    if (!temp.exists() || temp.length() == 0L) {
                         throw IllegalStateException("The downloaded audio file is empty")
                     }
-                    if (targetFile.exists() && !targetFile.delete()) {
+                    if (target.exists() && !target.delete()) {
                         throw IllegalStateException("Could not replace the existing cached file")
                     }
-                    if (!tempFile.renameTo(targetFile)) {
+                    if (!temp.renameTo(target)) {
                         throw IllegalStateException("Could not finalize the downloaded audio file")
                     }
                 }
@@ -181,12 +202,11 @@ object CacheManager {
                 synchronized(index) { index[song.id] = entry }
                 saveIndex()
                 _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DONE)
-                // Enforce the configured limit after every successful download.
-                // The currently playing track is protected from eviction.
                 enforceCacheLimit()
-            } catch (_: Exception) {
-                tempFile.delete()
-                if (!synchronized(index) { index.containsKey(song.id) }) targetFile.delete()
+            } catch (e: Exception) {
+                tempFile?.delete()
+                if (!synchronized(index) { index.containsKey(song.id) }) targetFile?.delete()
+                android.util.Log.e("CacheManager", "Download failed for ${song.title} (${song.id})", e)
                 _downloadStates.value = _downloadStates.value + (song.id to DownloadState.ERROR)
             }
         }
