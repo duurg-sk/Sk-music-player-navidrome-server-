@@ -778,7 +778,8 @@ object PlayerManager {
                 positionMs = controller.currentPosition.coerceAtLeast(0L),
                 repeatMode = controller.repeatMode,
                 shuffled = _state.value.isShuffled,
-                wasPlaying = controller.isPlaying
+                wasPlaying = controller.isPlaying,
+                originalQueue = if (_state.value.isShuffled && originalQueue.isNotEmpty()) originalQueue else queue
             )
         )
     }
@@ -802,6 +803,7 @@ object PlayerManager {
             controller.setMediaItems(items, index, snapshot.positionMs.coerceAtLeast(0L))
             controller.repeatMode = snapshot.repeatMode
             controller.prepare()
+            originalQueue = snapshot.originalQueue.ifEmpty { snapshot.songs }
             _state.value = _state.value.copy(
                 queue = snapshot.songs,
                 currentIndex = index,
