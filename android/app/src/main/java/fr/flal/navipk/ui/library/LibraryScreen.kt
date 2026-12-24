@@ -183,9 +183,9 @@ fun LibraryScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(24.dp))
                             .background(AccentRose.copy(alpha = 0.1f))
-                            .border(1.dp, AccentRose.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
+                            .border(1.dp, AccentRose.copy(alpha = 0.25f), RoundedCornerShape(24.dp))
                             .padding(24.dp)
                     ) {
                         Text(errorMessage ?: "Connection error", color = Color(0xFFFDA4AF), fontSize = 13.sp)
@@ -215,9 +215,9 @@ fun LibraryScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(22.dp))
                                 .background(SurfaceVariantDark)
-                                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                                 .clickable(onClick = onSearchClick)
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -348,7 +348,7 @@ fun LibraryScreen(
                                 .background(
                                     Brush.linearGradient(listOf(MixCardStart, MixCardEnd))
                                 )
-                                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(22.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                                 .padding(16.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -520,16 +520,16 @@ fun LibraryScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(22.dp))
                                         .background(CardDark)
-                                        .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+                                        .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                                         .padding(6.dp)
                                 ) {
                                     topSongs.take(6).forEachIndexed { idx, song ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
+                                                .clip(RoundedCornerShape(16.dp))
                                                 .clickable { onPlaySong(song, topSongs) }
                                                 .padding(horizontal = 8.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically
@@ -726,7 +726,7 @@ private fun QuickNavPill(
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(Color.White.copy(alpha = 0.06f))
-            .border(1.dp, SkCardBorderStrong, RoundedCornerShape(50))
+            .border(1.dp, SkCardBorder, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp)
     ) {
@@ -758,9 +758,9 @@ private fun MixTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(Color.White.copy(alpha = 0.05f))
-            .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+            .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
             .padding(12.dp)
     ) {
