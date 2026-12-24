@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
@@ -40,7 +41,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     preferencesManager: PreferencesManager,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onOpenDownloads: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val refillStatus by SmartAutoplayManager.lastRefillSummary.collectAsState()
@@ -53,6 +55,8 @@ fun SettingsScreen(
     var autoQueueAllowed by remember { mutableStateOf(preferencesManager.isAutoQueueAdditionEnabled()) }
     var saveToPlaylistEnabled by remember { mutableStateOf(preferencesManager.isSaveToPlaylistEnabled()) }
     var accentPreset by remember { mutableStateOf(preferencesManager.getAccentPreset()) }
+    var lyricsTextSize by remember { mutableStateOf(preferencesManager.getLyricsTextSize()) }
+    var artworkStyle by remember { mutableStateOf(preferencesManager.getPlayerArtworkStyle()) }
 
     Column(
         modifier = Modifier
@@ -265,6 +269,60 @@ fun SettingsScreen(
                     color = TextSecondary,
                     fontSize = 12.sp
                 )
+                HorizontalDivider(color = SkCardBorder)
+                Text("Lyrics text size", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("small", "medium", "large").forEach { size ->
+                        FilterChip(
+                            selected = lyricsTextSize == size,
+                            onClick = {
+                                lyricsTextSize = size
+                                preferencesManager.setLyricsTextSize(size)
+                            },
+                            label = { Text(size.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                Text("Album artwork shape", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("rounded", "square", "circle").forEach { style ->
+                        FilterChip(
+                            selected = artworkStyle == style,
+                            onClick = {
+                                artworkStyle = style
+                                preferencesManager.setPlayerArtworkStyle(style)
+                            },
+                            label = { Text(style.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+            }
+        }
+
+        SettingsSectionTitle(
+            title = "OFFLINE & STORAGE",
+            subtitle = "Manage downloads and cached music",
+            icon = Icons.Default.Download,
+            accent = AccentEmerald
+        )
+        SettingsGroup {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDownloads)
+                    .padding(horizontal = 18.dp, vertical = 17.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(AccentEmerald.copy(alpha = 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, tint = AccentEmerald)
+                }
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Downloads & cache", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Offline tracks, active downloads and storage limits", color = TextSecondary, fontSize = 12.sp)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
             }
         }
 
