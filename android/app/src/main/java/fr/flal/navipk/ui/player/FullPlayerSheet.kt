@@ -522,6 +522,7 @@ private fun NowPlayingContent(
         val cachedSongIds by CacheManager.cachedSongIds.collectAsState()
         val downloadStates by CacheManager.downloadStates.collectAsState()
         val downloadErrors by CacheManager.downloadErrors.collectAsState()
+        val downloadProgress by CacheManager.downloadProgress.collectAsState()
         val context = LocalContext.current
         LaunchedEffect(song?.id, song?.id?.let { downloadErrors[it] }) {
             val error = song?.id?.let { downloadErrors[it] }
@@ -594,10 +595,11 @@ private fun NowPlayingContent(
             // YouTube streams are not downloadable in this app; keep offline downloads for Navidrome.
             if (song?.isYoutube != true) {
                 IconButton(
-                    enabled = song != null && !isDownloaded && !isDownloading,
+                    enabled = song != null && !isDownloaded,
                     onClick = {
                         val s = song ?: return@IconButton
-                        CacheManager.enqueueDownload(s)
+                        if (isDownloading) CacheManager.cancelDownload(s.id)
+                        else CacheManager.enqueueDownload(s)
                     }
                 ) {
                     if (isDownloading) {
@@ -661,6 +663,37 @@ private fun NowPlayingContent(
                     contentDescription = "Queue",
                     tint = OnPlayerSecondary
                 )
+            }
+        }
+
+        if (song != null && !song.isYoutube && isDownloading) {
+            val progress = downloadProgress[song.id]
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
+                LinearProgressIndicator(
+                    progress = { progress?.fraction ?: 0f },
+                    modifier = Modifier.fillMaxWidth(),
+                    color = AccentBlue
+                )
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        progress?.let {
+                            if (it.totalBytes > 0L) "%.1f / %.1f MB".format(
+                                it.downloadedBytes / 1048576.0, it.totalBytes / 1048576.0
+                            ) else "%.1f MB downloaded".format(it.downloadedBytes / 1048576.0)
+                        } ?: "Preparing download…",
+                        color = OnPlayerSecondary,
+                        fontSize = 11.sp
+                    )
+                    TextButton(onClick = { CacheManager.cancelDownload(song.id) }) {
+                        Text("Cancel", color = AccentRose)
+                    }
+                }
+            }
+        } else if (song != null && downloadStates[song.id] == DownloadState.ERROR) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { CacheManager.retryDownload(song) }) {
+                    Text("Retry download", color = AccentBlue)
+                }
             }
         }
 
