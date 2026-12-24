@@ -123,7 +123,7 @@ fun FavoritesScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF12121A))
+                                .background(CardDark)
                                 .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
                         ) {
                             SongItem(
@@ -149,7 +149,7 @@ fun FavoritesScreen(
                     items(albums) { album ->
                         ListItem(
                             colors = ListItemDefaults.colors(
-                                containerColor = Color(0xFF12121A),
+                                containerColor = CardDark,
                                 headlineColor = TextPrimary,
                                 supportingColor = TextSecondary
                             ),
@@ -190,7 +190,7 @@ fun FavoritesScreen(
                     items(artists) { artist ->
                         ListItem(
                             colors = ListItemDefaults.colors(
-                                containerColor = Color(0xFF12121A),
+                                containerColor = CardDark,
                                 headlineColor = TextPrimary,
                                 supportingColor = TextSecondary
                             ),
@@ -221,7 +221,7 @@ fun FavoritesScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF12121A))
+                                .background(CardDark)
                                 .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
                         ) {
                             SongItem(
