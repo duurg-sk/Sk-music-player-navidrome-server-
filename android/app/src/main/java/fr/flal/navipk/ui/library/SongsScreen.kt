@@ -269,7 +269,7 @@ fun SongsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF12121A))
+                        .background(CardDark)
                         .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                 ) {
                     itemsIndexed(displayedSongs, key = { index, song -> "${song.id}-$index" }) { index, song ->
