@@ -67,10 +67,12 @@ fun QueueScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = { showMediaQueues = true }) {
-                        Icon(Icons.Default.QueueMusic, contentDescription = null, tint = primaryColor)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Queues ${savedQueues.size}", color = contentColor)
+                    IconButton(onClick = { showMediaQueues = true }) {
+                        Icon(
+                            Icons.Default.QueueMusic,
+                            contentDescription = "Media queues",
+                            tint = primaryColor
+                        )
                     }
                     FilterChip(
                         selected = playerState.isAutoplayEnabled,
