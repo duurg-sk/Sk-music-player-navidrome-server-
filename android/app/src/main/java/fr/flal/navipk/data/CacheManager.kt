@@ -60,6 +60,7 @@ object CacheManager {
     // Downloads must outlive the Compose screen that started them (e.g. closing the player sheet).
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeDownloads = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private val activeCalls = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
     private val _downloadProgress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
     val downloadProgress: StateFlow<Map<String, DownloadProgress>> = _downloadProgress.asStateFlow()
     @Volatile private var maxCacheSizeBytes: Long = 1024L * 1024L * 1024L
@@ -177,6 +178,7 @@ object CacheManager {
     }
 
     fun cancelDownload(songId: String) {
+        activeCalls.remove(songId)?.cancel()
         activeDownloads[songId]?.cancel()
         activeDownloads.remove(songId)
         _downloadStates.value = _downloadStates.value - songId
@@ -232,7 +234,10 @@ object CacheManager {
                             .header("Origin", "https://www.youtube.com")
                             .header("Accept", "*/*")
                             .header("Accept-Encoding", "identity")
-                        httpClient.newCall(requestBuilder.build()).execute().use { response ->
+                        val call = httpClient.newCall(requestBuilder.build())
+                        activeCalls[song.id] = call
+                        try {
+                            call.execute().use { response ->
                             if (response.code == 403 && song.isYoutube) throw YoutubeForbiddenException()
                             if (!response.isSuccessful) throw IllegalStateException("Download failed (HTTP ${response.code})")
                             val body = response.body ?: throw IllegalStateException("The server returned an empty audio file")
@@ -257,6 +262,9 @@ object CacheManager {
                                     }
                                 }
                             }
+                            }
+                        } finally {
+                            activeCalls.remove(song.id, call)
                         }
                     }
                     try { downloadFrom(url) }
