@@ -148,7 +148,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    NaviPKTheme {
+    NaviPKTheme(accentPreset = preferencesManager.getAccentPreset()) {
         val release = updateState.release
         if (release != null && release.tagName != preferencesManager.getDismissedVersion()) {
             UpdateDialog(
