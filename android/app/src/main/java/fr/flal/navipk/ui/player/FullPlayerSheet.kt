@@ -157,6 +157,7 @@ private fun NowPlayingContent(
     }
     val scope = rememberCoroutineScope()
     var showSleepTimer by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
     val sleepTimer by fr.flal.navipk.player.PhaseTwoManager.sleepTimer.collectAsState()
 
     LaunchedEffect(playerState.isPlaying, playerState.currentSong) {
@@ -316,6 +317,9 @@ private fun NowPlayingContent(
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { showHistory = true }) {
+                Text("History", color = OnPlayerSecondary)
+            }
             TextButton(onClick = { showSleepTimer = true }) {
                 Text(
                     sleepTimer?.let {
@@ -325,6 +329,41 @@ private fun NowPlayingContent(
                     color = AccentBlue
                 )
             }
+        }
+        if (showHistory) {
+            val history = fr.flal.navipk.player.PhaseTwoManager.getHistory().take(12)
+            AlertDialog(
+                onDismissRequest = { showHistory = false },
+                title = { Text("Listening history") },
+                text = {
+                    Column {
+                        if (history.isEmpty()) {
+                            Text("Your listening history will appear here.")
+                        } else {
+                            history.forEach { entry ->
+                                TextButton(
+                                    onClick = {
+                                        PlayerManager.playSong(entry.song, listOf(entry.song))
+                                        showHistory = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        Text(entry.song.title, maxLines = 1)
+                                        Text(
+                                            entry.song.artist.orEmpty(),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 11.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Close") } }
+            )
         }
         if (showSleepTimer) {
             AlertDialog(
