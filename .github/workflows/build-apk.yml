@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [ main, master ]
   push:
-    branches: [ main, master, fix/android-smart-autoplay-refill, fix/navidrome-listenbrainz-scrobbling ]
+    branches: [ main, master, fix/android-smart-autoplay-refill, fix/navidrome-listenbrainz-scrobbling, 'phase2/**' ]
 
 jobs:
   build:
