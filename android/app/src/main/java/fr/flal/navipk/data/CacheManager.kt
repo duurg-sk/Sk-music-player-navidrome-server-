@@ -11,6 +11,8 @@ import fr.flal.navipk.api.isYoutube
 import fr.flal.navipk.api.youtubeId
 import fr.flal.navipk.api.youtube.YoutubeClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,10 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 enum class DownloadState { DOWNLOADING, DONE, ERROR }
+
+data class DownloadProgress(val downloadedBytes: Long, val totalBytes: Long) {
+    val fraction: Float get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
+}
 
 data class CacheEntry(
     val songId: String,
@@ -53,6 +59,9 @@ object CacheManager {
     private val downloadMutex = Mutex()
     // Downloads must outlive the Compose screen that started them (e.g. closing the player sheet).
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val activeDownloads = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private val _downloadProgress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
+    val downloadProgress: StateFlow<Map<String, DownloadProgress>> = _downloadProgress.asStateFlow()
     @Volatile private var maxCacheSizeBytes: Long = 1024L * 1024L * 1024L
     @Volatile private var currentlyPlayingSongId: String? = null
 
@@ -152,8 +161,30 @@ object CacheManager {
 
     /** Starts a download independently of any UI/composition lifecycle. */
     fun enqueueDownload(song: Song) {
+        if (song.isYoutube || song.id in activeDownloads) return
+        val job = downloadScope.launch { downloadSong(song) }
+        activeDownloads[song.id] = job
+        job.invokeOnCompletion {
+            activeDownloads.remove(song.id, job)
+            if (_downloadStates.value[song.id] != DownloadState.DOWNLOADING) {
+                _downloadProgress.value = _downloadProgress.value - song.id
+            }
+        }
+    }
+
+    fun cancelDownload(songId: String) {
+        activeDownloads[songId]?.cancel()
+        activeDownloads.remove(songId)
+        _downloadStates.value = _downloadStates.value - songId
+        _downloadErrors.value = _downloadErrors.value - songId
+        _downloadProgress.value = _downloadProgress.value - songId
+    }
+
+    fun retryDownload(song: Song) {
         if (song.isYoutube) return
-        downloadScope.launch { downloadSong(song) }
+        _downloadErrors.value = _downloadErrors.value - song.id
+        _downloadStates.value = _downloadStates.value - song.id
+        enqueueDownload(song)
     }
 
     /** Queues only Navidrome downloads; YouTube downloads are intentionally unsupported. */
@@ -208,7 +239,22 @@ object CacheManager {
                                 contentType !in setOf("video/webm", "video/mp4", "application/octet-stream")) {
                                 throw IllegalStateException("YouTube returned $contentType instead of audio. The response was rejected.")
                             }
-                            temp.outputStream().buffered().use { output -> body.byteStream().use { input -> input.copyTo(output) } }
+                            val total = body.contentLength()
+                            var downloaded = 0L
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            temp.outputStream().buffered().use { output ->
+                                body.byteStream().use { input ->
+                                    while (true) {
+                                        currentCoroutineContext().ensureActive()
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        output.write(buffer, 0, count)
+                                        downloaded += count
+                                        _downloadProgress.value = _downloadProgress.value +
+                                            (song.id to DownloadProgress(downloaded, total))
+                                    }
+                                }
+                            }
                         }
                     }
                     try { downloadFrom(url) }
