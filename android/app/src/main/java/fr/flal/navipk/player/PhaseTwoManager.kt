@@ -87,11 +87,13 @@ object PhaseTwoManager {
         timerJob?.cancel()
     }
 
-    fun onTrackEnded() {
+    fun onTrackEnded(): Boolean {
         if (_sleepTimer.value?.endOfTrack == true) {
             PlayerManager.pauseForSleepTimer()
             clearSleepTimer()
+            return true
         }
+        return false
     }
 
     fun clearSleepTimer() {
