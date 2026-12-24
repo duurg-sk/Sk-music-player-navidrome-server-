@@ -231,6 +231,7 @@ object PlayerManager {
                 val song = queue.getOrNull(index) ?: _state.value.currentSong
                 Log.d("PlayerManager", "Autoplay poll: playing=${song?.title}, controllerCount=${controller.mediaItemCount}, stateCount=${queue.size}, index=$index")
                 SmartAutoplayManager.onTrackChanged(song, queue, index)
+                persistQueueSnapshot()
                 if (song != null && !song.isYoutube) {
                     if (reportedSong?.id != song.id) {
                         // Close the previous track using its last known position,
@@ -249,6 +250,7 @@ object PlayerManager {
     }
 
     fun connect(context: Context) {
+        PhaseTwoManager.init(context)
         val sessionToken = SessionToken(
             context,
             ComponentName(context, PlaybackService::class.java)
@@ -257,6 +259,7 @@ object PlayerManager {
         controllerFuture.addListener({
             mediaController = controllerFuture.get()
             setupListener()
+            restorePersistedQueue()
             startAutoplayMonitor()
         }, MoreExecutors.directExecutor())
     }
@@ -284,6 +287,7 @@ object PlayerManager {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 _state.value = _state.value.copy(isBuffering = playbackState == Player.STATE_BUFFERING)
                 if (playbackState == Player.STATE_ENDED) {
+                    PhaseTwoManager.onTrackEnded()
                     val controller = mediaController ?: return
                     // STATE_ENDED can reset currentPosition; report the full duration
                     // so Navidrome can apply its stopped-state scrobble threshold.
@@ -336,6 +340,8 @@ object PlayerManager {
                 }
                 if (song != null) automaticRetryAttempts.remove(song.id)
                 CacheManager.markPlayed(song?.id)
+                song?.let { PhaseTwoManager.addHistory(it, controller?.currentPosition ?: 0L) }
+                persistQueueSnapshot()
                 _state.value = _state.value.copy(
                     currentSong = song,
                     currentIndex = index,
@@ -732,6 +738,45 @@ object PlayerManager {
             queue = currentQueue,
             currentIndex = newIndex
         )
+    }
+
+    private fun persistQueueSnapshot() {
+        val controller = mediaController ?: return
+        val queue = _state.value.queue
+        if (queue.isEmpty()) return
+        PhaseTwoManager.saveQueue(
+            PhaseTwoManager.QueueSnapshot(
+                songs = queue,
+                currentIndex = controller.currentMediaItemIndex.coerceIn(0, queue.lastIndex),
+                positionMs = controller.currentPosition.coerceAtLeast(0L),
+                repeatMode = controller.repeatMode,
+                shuffled = _state.value.isShuffled
+            )
+        )
+    }
+
+    private fun restorePersistedQueue() {
+        val controller = mediaController ?: return
+        if (controller.mediaItemCount > 0) return
+        val snapshot = PhaseTwoManager.getQueue() ?: return
+        if (snapshot.songs.isEmpty()) return
+        val index = snapshot.currentIndex.coerceIn(0, snapshot.songs.lastIndex)
+        val items = snapshot.songs.map { buildMediaItem(it) }
+        controller.setMediaItems(items, index, snapshot.positionMs.coerceAtLeast(0L))
+        controller.repeatMode = snapshot.repeatMode
+        controller.prepare()
+        _state.value = _state.value.copy(
+            queue = snapshot.songs,
+            currentIndex = index,
+            currentSong = snapshot.songs[index],
+            repeatMode = snapshot.repeatMode,
+            isShuffled = snapshot.shuffled,
+            isPlaying = false
+        )
+    }
+
+    fun pauseForSleepTimer() {
+        mediaController?.pause()
     }
 
     fun togglePlayPause() {
