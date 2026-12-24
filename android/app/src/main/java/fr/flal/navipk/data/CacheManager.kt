@@ -178,7 +178,9 @@ object CacheManager {
         job.invokeOnCompletion {
             val wasCurrentJob = activeDownloads.remove(song.id, job)
             if (wasCurrentJob) {
-                _downloadTasks.value = _downloadTasks.value - song.id
+                if (_downloadStates.value[song.id] != DownloadState.ERROR) {
+                    _downloadTasks.value = _downloadTasks.value - song.id
+                }
                 if (_downloadStates.value[song.id] != DownloadState.DOWNLOADING) {
                     _downloadProgress.value = _downloadProgress.value - song.id
                 }
