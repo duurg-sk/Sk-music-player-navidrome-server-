@@ -17,6 +17,7 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 
 object YoutubeClient {
 
@@ -39,7 +40,11 @@ object YoutubeClient {
 
     suspend fun search(query: String): List<Song> = withContext(Dispatchers.IO) {
         try {
-            val extractor = ServiceList.YouTube.getSearchExtractor(query)
+            val extractor = ServiceList.YouTube.getSearchExtractor(
+                query,
+                listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
+                ""
+            )
             extractor.fetchPage()
             extractor.initialPage.items
                 .filterIsInstance<StreamInfoItem>()
