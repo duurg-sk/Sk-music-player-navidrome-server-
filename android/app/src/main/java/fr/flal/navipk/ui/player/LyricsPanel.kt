@@ -59,7 +59,7 @@ fun LyricsPanel(song: Song?, positionMs: Long) {
                     lines = if (parsed.isNotEmpty()) parsed else {
                         val plain = response.lyricsList?.lyrics?.value.orEmpty()
                         LrcParser.parse(plain).ifEmpty {
-                            plain.lineSequence().map { LyricLine(0L, it) }.filter { it.text.isNotBlank() }.toList()
+                            plain.lineSequence().map { LyricLine(Long.MAX_VALUE, it) }.filter { it.text.isNotBlank() }.toList()
                         }
                     }
                     if (lines.isEmpty()) {
@@ -84,10 +84,13 @@ fun LyricsPanel(song: Song?, positionMs: Long) {
         }
     }
 
-    val activeIndex = lines.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0)
+    val hasSyncedLyrics = lines.any { it.timeMs != Long.MAX_VALUE }
+    val activeIndex = if (hasSyncedLyrics) lines.indexOfLast { it.timeMs <= positionMs }.coerceAtLeast(0) else -1
     val listState = rememberLazyListState()
-    LaunchedEffect(activeIndex, lines.size) {
-        if (lines.isNotEmpty()) listState.animateScrollToItem((activeIndex + 1).coerceAtMost(lines.size))
+    LaunchedEffect(activeIndex, lines.size, hasSyncedLyrics) {
+        if (hasSyncedLyrics && lines.isNotEmpty()) {
+            listState.animateScrollToItem((activeIndex + 1).coerceAtMost(lines.size))
+        }
     }
     LazyColumn(
         state = listState,
@@ -115,10 +118,10 @@ fun LyricsPanel(song: Song?, positionMs: Long) {
                 Text(
                     text = line.text,
                     modifier = Modifier.fillMaxWidth(),
-                    color = if (index == activeIndex) MaterialTheme.colorScheme.primary
+                    color = if (hasSyncedLyrics && index == activeIndex) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = if (index == activeIndex) 17.sp else 14.sp,
-                    fontWeight = if (index == activeIndex) FontWeight.Bold else FontWeight.Normal,
+                    fontSize = if (hasSyncedLyrics && index == activeIndex) 17.sp else 14.sp,
+                    fontWeight = if (hasSyncedLyrics && index == activeIndex) FontWeight.Bold else FontWeight.Normal,
                     textAlign = TextAlign.Center
                 )
             }
