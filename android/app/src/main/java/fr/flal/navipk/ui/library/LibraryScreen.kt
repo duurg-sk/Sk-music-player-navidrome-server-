@@ -801,17 +801,17 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(SurfaceVariantDark)
-            .border(1.dp, SkCardBorder, RoundedCornerShape(14.dp))
+            .border(1.dp, SkCardBorder, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(10.dp)
+            .padding(12.dp)
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(14.dp))
                 .background(CardDark)
         ) {
             CachedArtworkImage(
@@ -826,7 +826,7 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = album.name,
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             color = TextPrimary,
             maxLines = 1,
@@ -834,7 +834,7 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
         )
         Text(
             text = album.artist ?: "Unknown Artist",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             color = TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
