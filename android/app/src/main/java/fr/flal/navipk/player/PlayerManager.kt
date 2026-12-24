@@ -642,6 +642,7 @@ object PlayerManager {
             currentIndex = index.coerceAtLeast(0),
             currentSong = current ?: _state.value.currentSong
         )
+        persistQueueSnapshot()
     }
 
     fun addToQueue(song: Song) {
@@ -657,12 +658,14 @@ object PlayerManager {
                 controller.addMediaItem(mediaItem)
                 currentQueue.add(song)
                 _state.value = _state.value.copy(queue = currentQueue)
+                persistQueueSnapshot()
             }
         } else {
             val mediaItem = buildMediaItem(song)
             controller.addMediaItem(mediaItem)
             currentQueue.add(song)
             _state.value = _state.value.copy(queue = currentQueue)
+            persistQueueSnapshot()
         }
     }
 
@@ -679,6 +682,7 @@ object PlayerManager {
             currentIndex = newIndex,
             currentSong = newSong
         )
+        persistQueueSnapshot()
     }
 
     fun playAtIndex(index: Int) {
@@ -707,6 +711,7 @@ object PlayerManager {
                 currentIndex = newIndex,
                 isShuffled = false
             )
+            persistQueueSnapshot()
         } else {
             originalQueue = currentState.queue
             val others = currentState.queue.filterIndexed { i, _ -> i != currentState.currentIndex }.shuffled()
@@ -723,6 +728,7 @@ object PlayerManager {
                 currentIndex = 0,
                 isShuffled = true
             )
+            persistQueueSnapshot()
         }
     }
 
@@ -738,6 +744,7 @@ object PlayerManager {
             queue = currentQueue,
             currentIndex = newIndex
         )
+        persistQueueSnapshot()
     }
 
     private fun persistQueueSnapshot() {
