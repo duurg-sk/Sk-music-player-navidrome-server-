@@ -158,6 +158,7 @@ private fun NowPlayingContent(
     val scope = rememberCoroutineScope()
     var showSleepTimer by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
     val sleepTimer by fr.flal.navipk.player.PhaseTwoManager.sleepTimer.collectAsState()
 
     LaunchedEffect(playerState.isPlaying, playerState.currentSong) {
@@ -312,11 +313,12 @@ private fun NowPlayingContent(
             )
         }
 
-        LyricsPanel(song = song, positionMs = currentPosition)
-
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { showLyrics = true }) {
+                Text("Lyrics", color = OnPlayerSecondary)
+            }
             TextButton(onClick = { showHistory = true }) {
                 Text("History", color = OnPlayerSecondary)
             }
@@ -329,6 +331,14 @@ private fun NowPlayingContent(
                     color = AccentBlue
                 )
             }
+        }
+        if (showLyrics) {
+            AlertDialog(
+                onDismissRequest = { showLyrics = false },
+                title = { Text("Lyrics") },
+                text = { LyricsPanel(song = song, positionMs = currentPosition) },
+                confirmButton = { TextButton(onClick = { showLyrics = false }) { Text("Close") } }
+            )
         }
         if (showHistory) {
             val history = fr.flal.navipk.player.PhaseTwoManager.getHistory().take(12)
