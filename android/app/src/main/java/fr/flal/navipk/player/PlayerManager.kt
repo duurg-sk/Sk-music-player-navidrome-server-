@@ -273,6 +273,7 @@ object PlayerManager {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isSwitchingMediaQueue) return
                 _state.value = _state.value.copy(isPlaying = isPlaying)
                 if (!isPlaying) persistQueueSnapshot()
                 val song = _state.value.currentSong
@@ -330,6 +331,7 @@ object PlayerManager {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (isSwitchingMediaQueue) return
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
                     reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
                 ) {
