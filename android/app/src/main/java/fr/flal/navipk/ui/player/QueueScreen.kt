@@ -2,6 +2,8 @@ package fr.flal.navipk.ui.player
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -207,7 +209,10 @@ fun QueueScreen(
             onDismissRequest = { showMediaQueues = false },
             title = { Text("Media queues", color = contentColor) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         "Your recent listening sessions are saved separately. Switching restores each queue's position and playback modes.",
                         color = secondaryColor,
