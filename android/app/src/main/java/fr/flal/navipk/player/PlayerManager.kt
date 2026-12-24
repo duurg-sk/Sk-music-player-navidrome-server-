@@ -272,6 +272,7 @@ object PlayerManager {
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
+                if (!isPlaying) persistQueueSnapshot()
                 val song = _state.value.currentSong
                 if (song != null && !song.isYoutube) {
                     if (reportedSong?.id != song.id) {
@@ -558,12 +559,14 @@ object PlayerManager {
                 controller.addMediaItem(insertIndex, mediaItem)
                 currentQueue.add(insertIndex, song)
                 _state.value = _state.value.copy(queue = currentQueue)
+                persistQueueSnapshot()
             }
         } else {
             val mediaItem = buildMediaItem(song)
             controller.addMediaItem(insertIndex, mediaItem)
             currentQueue.add(insertIndex, song)
             _state.value = _state.value.copy(queue = currentQueue)
+            persistQueueSnapshot()
         }
     }
 
@@ -808,10 +811,12 @@ object PlayerManager {
         }
         controller.repeatMode = newMode
         _state.value = _state.value.copy(repeatMode = newMode)
+        persistQueueSnapshot()
     }
 
     fun seekTo(position: Long) {
         mediaController?.seekTo(position)
+        persistQueueSnapshot()
     }
 
     fun getCurrentPosition(): Long {
