@@ -1,6 +1,7 @@
 package fr.flal.navipk.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.mutableStateOf
 
 // Modern nocturnal palette: deep graphite with a vivid lime signature accent.
 val NearBlack = Color(0xFF090D0B)
@@ -12,8 +13,24 @@ val SkCardBorder = Color(0x1FFFFFFF)
 val SkCardBorderStrong = Color(0x30FFFFFF)
 
 // Brand and semantic accents.
-val AccentBlue = Color(0xFFC4F078)       // signature lime
-val AccentBlueDark = Color(0xFF477A43)   // accessible filled-action green
+private val accentBlueState = mutableStateOf(Color(0xFFC4F078))
+private val accentBlueDarkState = mutableStateOf(Color(0xFF477A43))
+val AccentBlue: Color get() = accentBlueState.value
+val AccentBlueDark: Color get() = accentBlueDarkState.value
+
+object AccentPalette {
+    val presets = listOf("lime", "blue", "violet", "rose")
+    fun apply(preset: String) {
+        val colors = when (preset) {
+            "blue" -> Color(0xFF79B8FF) to Color(0xFF285F99)
+            "violet" -> Color(0xFFB6A8FF) to Color(0xFF6652A8)
+            "rose" -> Color(0xFFFF9FB2) to Color(0xFFA84562)
+            else -> Color(0xFFC4F078) to Color(0xFF477A43)
+        }
+        accentBlueState.value = colors.first
+        accentBlueDarkState.value = colors.second
+    }
+}
 val AccentIndigo = Color(0xFF8FCB82)     // fresh mint
 val AccentPurple = Color(0xFF9B8CFF)
 val AccentPurpleLight = Color(0xFFB6A8FF)
