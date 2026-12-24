@@ -61,8 +61,13 @@ object PhaseTwoManager {
             ?.takeIf { id -> _mediaQueues.value.any { it.id == id } }
             ?: _mediaQueues.value.firstOrNull()?.id
         _sleepTimer.value?.let { timer ->
-            if (!timer.endOfTrack && timer.deadlineMillis <= System.currentTimeMillis()) clearSleepTimer()
-            else if (!timer.endOfTrack) startTimer(timer)
+            if (timer.remainingTracks != null) {
+                // Track-count timers are advanced by playback transitions, not wall-clock time.
+            } else if (!timer.endOfTrack && timer.deadlineMillis <= System.currentTimeMillis()) {
+                clearSleepTimer()
+            } else if (!timer.endOfTrack) {
+                startTimer(timer)
+            }
         }
     }
 
