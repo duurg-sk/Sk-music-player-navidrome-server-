@@ -94,7 +94,7 @@ fun LyricsPanel(song: Song?, positionMs: Long) {
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxWidth().heightIn(max = 170.dp)
+        modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp)
     ) {
         item {
             Text(
