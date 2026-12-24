@@ -771,7 +771,8 @@ object PlayerManager {
                 currentIndex = controller.currentMediaItemIndex.coerceIn(0, queue.lastIndex),
                 positionMs = controller.currentPosition.coerceAtLeast(0L),
                 repeatMode = controller.repeatMode,
-                shuffled = _state.value.isShuffled
+                shuffled = _state.value.isShuffled,
+                wasPlaying = controller.isPlaying
             )
         )
     }
@@ -801,8 +802,9 @@ object PlayerManager {
                 currentSong = snapshot.songs[index],
                 repeatMode = snapshot.repeatMode,
                 isShuffled = snapshot.shuffled,
-                isPlaying = false
+                isPlaying = snapshot.wasPlaying
             )
+            if (snapshot.wasPlaying) controller.play()
         }
     }
 
