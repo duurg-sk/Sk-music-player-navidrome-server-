@@ -81,54 +81,92 @@ fun SkTopBar(
     onOpenSearch: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null
 ) {
-    Surface(color = NearBlack.copy(alpha = 0.98f), modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().height(66.dp).padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (showBack && onBack != null) {
-                IconButton(onClick = onBack, modifier = Modifier.size(42.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+    Surface(
+        color = NearBlack.copy(alpha = 0.98f),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .height(74.dp)
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (showBack && onBack != null) {
+                    Surface(
+                        onClick = onBack,
+                        shape = CircleShape,
+                        color = SurfaceVariantDark,
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Brush.linearGradient(listOf(AccentBlue, AccentIndigo))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("SK", color = NearBlack, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    }
                 }
-            } else {
-                Box(
-                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(14.dp))
-                        .background(Brush.linearGradient(listOf(AccentBlue, AccentIndigo))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("SK", color = NearBlack, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                }
-            }
 
-            Spacer(Modifier.width(12.dp))
-            Text(
-                title,
-                color = TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.35).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+                Spacer(Modifier.width(13.dp))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        if (title.equals("sk music player", ignoreCase = true)) "YOUR MUSIC SPACE" else "SK MUSIC PLAYER",
+                        color = AccentBlue,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.5.sp
+                    )
+                    Text(
+                        title,
+                        color = TextPrimary,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.45).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-            if (onOpenSearch != null) {
-                IconButton(
-                    onClick = onOpenSearch,
-                    modifier = Modifier.size(42.dp).clip(CircleShape).background(SurfaceVariantDark)
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = "Search", tint = AccentBlue, modifier = Modifier.size(21.dp))
+                if (onOpenSearch != null) {
+                    Surface(
+                        onClick = onOpenSearch,
+                        shape = CircleShape,
+                        color = SurfaceVariantDark,
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Search, contentDescription = "Search", tint = AccentBlue, modifier = Modifier.size(21.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
                 }
-                Spacer(Modifier.width(7.dp))
-            }
-            if (onOpenSettings != null) {
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.size(42.dp).clip(CircleShape).background(SurfaceVariantDark)
-                ) {
-                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextPrimary, modifier = Modifier.size(20.dp))
+                if (onOpenSettings != null) {
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = CircleShape,
+                        color = SurfaceVariantDark,
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextPrimary, modifier = Modifier.size(20.dp))
+                        }
+                    }
                 }
             }
+            HorizontalDivider(color = SkCardBorder.copy(alpha = 0.65f), thickness = 1.dp)
         }
     }
 }
