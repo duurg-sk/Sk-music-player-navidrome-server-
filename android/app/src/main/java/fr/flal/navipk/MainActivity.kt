@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferencesManager = PreferencesManager(this)
-        CacheManager.init(this)
+        CacheManager.init(this, preferencesManager.getMaxCacheSizeMb())
         YouTubeLibraryManager.init(this)
         YoutubeClient.init()
 

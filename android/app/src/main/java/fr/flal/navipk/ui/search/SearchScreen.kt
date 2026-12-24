@@ -40,6 +40,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 
 @Composable
 fun SearchScreen(
@@ -52,6 +56,8 @@ fun SearchScreen(
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
     var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var retryTrigger by remember { mutableIntStateOf(0) }
     var hasSearched by remember { mutableStateOf(false) }
     var searchSource by rememberSaveable { mutableStateOf("navidrome") }
     var ytSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
@@ -65,38 +71,49 @@ fun SearchScreen(
         keyboardController?.show()
     }
 
-    LaunchedEffect(searchSource) {
+    LaunchedEffect(query, searchSource, retryTrigger) {
+        val term = query.trim()
+        if (term.isBlank()) {
+            artists = emptyList()
+            albums = emptyList()
+            songs = emptyList()
+            ytSongs = emptyList()
+            searchError = null
+            hasSearched = false
+            isLoading = false
+            return@LaunchedEffect
+        }
+
+        // Debounce typing so a request runs shortly after the user pauses.
+        delay(350)
+        isLoading = true
+        hasSearched = true
+        searchError = null
         artists = emptyList()
         albums = emptyList()
         songs = emptyList()
         ytSongs = emptyList()
-        hasSearched = false
-    }
 
-    fun performSearch() {
-        if (query.isBlank()) return
-        isLoading = true
-        hasSearched = true
-        keyboardController?.hide()
-        scope.launch {
-            try {
-                if (searchSource == "youtube") {
-                    ytSongs = YoutubeClient.search(query)
-                    artists = emptyList()
-                    albums = emptyList()
-                    songs = emptyList()
-                } else {
-                    val response = SubsonicClient.getApi().search3(query)
-                    val result = response.subsonicResponse.searchResult3
-                    artists = result?.artist ?: emptyList()
-                    albums = result?.album ?: emptyList()
-                    songs = result?.song ?: emptyList()
-                    ytSongs = emptyList()
+        try {
+            if (searchSource == "youtube") {
+                ytSongs = YoutubeClient.search(term)
+            } else {
+                val response = SubsonicClient.getApi().search3(term)
+                val body = response.subsonicResponse
+                if (body.status != "ok") {
+                    throw IllegalStateException(body.error?.message ?: "The music server rejected the search.")
                 }
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
+                val result = body.searchResult3
+                artists = result?.artist.orEmpty()
+                albums = result?.album.orEmpty()
+                songs = result?.song.orEmpty()
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            searchError = e.localizedMessage ?: "Search failed. Check your connection and try again."
+        } finally {
+            if (currentCoroutineContext().isActive) isLoading = false
         }
     }
 
@@ -115,7 +132,12 @@ fun SearchScreen(
         ) {
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = {
+                    query = it
+                    isLoading = it.isNotBlank()
+                    hasSearched = it.isNotBlank()
+                    searchError = null
+                },
                 placeholder = {
                     Text("Search songs, artists, albums...", fontSize = 13.sp, color = TextMuted)
                 },
@@ -125,7 +147,7 @@ fun SearchScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { performSearch() }),
+                keyboardActions = KeyboardActions(onSearch = { retryTrigger++ }),
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = {
@@ -135,6 +157,8 @@ fun SearchScreen(
                             songs = emptyList()
                             ytSongs = emptyList()
                             hasSearched = false
+                            searchError = null
+                            isLoading = false
                         }) {
                             Icon(Icons.Default.Clear, contentDescription = "Clear", tint = TextSecondary)
                         }
@@ -158,7 +182,7 @@ fun SearchScreen(
                     .height(52.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(AccentBlueDark)
-                    .clickable { performSearch() }
+                    .clickable { retryTrigger++ }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -207,6 +231,20 @@ fun SearchScreen(
                 isLoading -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = AccentBlue)
+                    }
+                }
+                searchError != null -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("Search failed", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(searchError ?: "Something went wrong", fontSize = 13.sp, color = TextSecondary)
+                        TextButton(onClick = { retryTrigger++ }) {
+                            Text("Try again", color = AccentBlue)
+                        }
                     }
                 }
                 !hasSearched -> {

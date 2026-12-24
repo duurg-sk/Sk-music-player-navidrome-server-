@@ -129,13 +129,25 @@ private fun NowPlayingContent(
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     val ytFavIds by YouTubeLibraryManager.favoriteSongIds.collectAsState()
-    var isFavorite by remember {
-        mutableStateOf(
-            if (song?.isYoutube == true) YouTubeLibraryManager.isFavorite(song.id) else false
-        )
+    var isFavorite by remember(song?.id) { mutableStateOf(false) }
+
+    LaunchedEffect(song?.id) {
+        val currentSong = song ?: return@LaunchedEffect
+        if (!currentSong.isYoutube) {
+            isFavorite = try {
+                SubsonicClient.getApi().getStarred2()
+                    .subsonicResponse.starred2?.song.orEmpty()
+                    .any { it.id == currentSong.id }
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
-    if (song?.isYoutube == true) {
-        isFavorite = song.id in ytFavIds
+
+    LaunchedEffect(song?.id, ytFavIds) {
+        if (song?.isYoutube == true) {
+            isFavorite = song.id in ytFavIds
+        }
     }
     val scope = rememberCoroutineScope()
 
@@ -268,10 +280,20 @@ private fun NowPlayingContent(
         Spacer(modifier = Modifier.height(22.dp))
 
         // Seek slider with blue accent matching preview
+        var isSeeking by remember(song?.id) { mutableStateOf(false) }
+        var sliderFraction by remember(song?.id) { mutableFloatStateOf(0f) }
         Slider(
-            value = if (duration > 0) currentPosition.toFloat() / duration.toFloat() else 0f,
+            value = if (isSeeking) sliderFraction
+                else if (duration > 0) (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f) else 0f,
             onValueChange = { fraction ->
-                PlayerManager.seekTo((fraction * duration).toLong())
+                sliderFraction = fraction
+                isSeeking = true
+            },
+            onValueChangeFinished = {
+                if (isSeeking) {
+                    PlayerManager.seekTo((sliderFraction * duration).toLong())
+                    isSeeking = false
+                }
             },
             modifier = Modifier.fillMaxWidth(),
             colors = SliderDefaults.colors(
@@ -286,7 +308,7 @@ private fun NowPlayingContent(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = formatTime(currentPosition),
+                text = formatTime(if (isSeeking) (sliderFraction * duration).toLong() else currentPosition),
                 fontSize = 11.sp,
                 color = OnPlayerSecondary
             )
@@ -295,6 +317,47 @@ private fun NowPlayingContent(
                 fontSize = 11.sp,
                 color = OnPlayerSecondary
             )
+        }
+
+        if (playerState.isRetryingPlayback || playerState.playbackError != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                color = AccentRose.copy(alpha = 0.12f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (playerState.isRetryingPlayback) "Retrying playback…" else "Playback interrupted",
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        if (!playerState.isRetryingPlayback) {
+                            Text(
+                                playerState.playbackError.orEmpty(),
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                    if (!playerState.isRetryingPlayback) {
+                        TextButton(onClick = { PlayerManager.retryCurrentPlayback() }) {
+                            Text("Retry", color = AccentBlue)
+                        }
+                    } else {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = AccentBlue
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -421,14 +484,13 @@ private fun NowPlayingContent(
                     tint = if (isFavorite) AccentRose else OnPlayerSecondary
                 )
             }
-            IconButton(onClick = {
-                val s = song ?: return@IconButton
-                if (!isDownloaded && !isDownloading) {
-                    scope.launch {
-                        CacheManager.downloadSong(s)
-                    }
+            IconButton(
+                enabled = song != null && !song.isYoutube && !isDownloaded && !isDownloading,
+                onClick = {
+                    val s = song ?: return@IconButton
+                    scope.launch { CacheManager.downloadSong(s) }
                 }
-            }) {
+            ) {
                 if (isDownloading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),

@@ -36,6 +36,13 @@ interface SubsonicApi {
         @Query("songOffset") songOffset: Int = 0
     ): SubsonicResponse
 
+    @GET("rest/getSongList2.view")
+    suspend fun getSongList2(
+        @Query("type") type: String = "alphabeticalByName",
+        @Query("size") size: Int = 500,
+        @Query("offset") offset: Int = 0
+    ): SubsonicResponse
+
     @GET("rest/getRandomSongs.view")
     suspend fun getRandomSongs(
         @Query("size") size: Int = 50

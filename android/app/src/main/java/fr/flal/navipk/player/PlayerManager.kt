@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
@@ -42,7 +43,9 @@ data class PlayerState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val isShuffled: Boolean = false,
     val isLoadingYoutube: Boolean = false,
-    val isAutoplayEnabled: Boolean = true
+    val isAutoplayEnabled: Boolean = true,
+    val playbackError: String? = null,
+    val isRetryingPlayback: Boolean = false
 )
 
 object PlayerManager {
@@ -52,6 +55,7 @@ object PlayerManager {
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     private var originalQueue: List<Song> = emptyList()
+    private val automaticRetryAttempts = mutableMapOf<String, Int>()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     @Volatile private var autoplayMonitorStarted = false
     // Only Navidrome tracks are reported; YouTube IDs are not known to the server.
@@ -298,12 +302,17 @@ object PlayerManager {
             }
 
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                android.util.Log.e("PlayerManager", "ExoPlayer playback error: ${error.message}", error)
-                val controller = mediaController ?: return
-                if (controller.hasNextMediaItem()) {
-                    controller.seekToNextMediaItem()
-                    controller.prepare()
-                    controller.play()
+                Log.e("PlayerManager", "ExoPlayer playback error: ${error.message}", error)
+                val song = _state.value.currentSong ?: return
+                val attempts = automaticRetryAttempts[song.id] ?: 0
+                if (attempts < 1) {
+                    automaticRetryAttempts[song.id] = attempts + 1
+                    retryPlayback(song)
+                } else {
+                    _state.value = _state.value.copy(
+                        isRetryingPlayback = false,
+                        playbackError = "Couldn't play \"${song.title}\". ${error.message ?: "Please try again."}"
+                    )
                 }
             }
 
@@ -322,10 +331,14 @@ object PlayerManager {
                     sendPlaybackReport(song, "starting", lastReportedPositionMs)
                     sendPlaybackReport(song, if (controller?.isPlaying == true) "playing" else "paused", lastReportedPositionMs)
                 }
+                if (song != null) automaticRetryAttempts.remove(song.id)
+                CacheManager.markPlayed(song?.id)
                 _state.value = _state.value.copy(
                     currentSong = song,
                     currentIndex = index,
-                    duration = mediaController?.duration ?: 0L
+                    duration = mediaController?.duration ?: 0L,
+                    playbackError = null,
+                    isRetryingPlayback = false
                 )
                 // Trigger Smart Autoplay when queue is short
                 SmartAutoplayManager.onTrackChanged(song, queue, index)
@@ -333,6 +346,42 @@ object PlayerManager {
                 preResolveUpcoming(index)
             }
         })
+    }
+
+    /** Retry the current item manually after an automatic retry has failed. */
+    fun retryCurrentPlayback() {
+        val song = _state.value.currentSong ?: return
+        automaticRetryAttempts.remove(song.id)
+        retryPlayback(song)
+    }
+
+    private fun retryPlayback(song: Song) {
+        val controller = mediaController ?: return
+        _state.value = _state.value.copy(playbackError = null, isRetryingPlayback = true)
+        scope.launch {
+            try {
+                // Re-resolve expiring YouTube URLs; Navidrome streams are rebuilt from current credentials.
+                val uri = if (song.isYoutube) {
+                    withContext(Dispatchers.IO) { YoutubeClient.getStreamUrl(song.youtubeId) }
+                } else {
+                    CacheManager.getPlaybackUri(song.id)
+                }
+                if (uri.isBlank()) throw IllegalStateException("The audio source returned an empty stream URL.")
+                val index = controller.currentMediaItemIndex.takeIf { it >= 0 } ?: 0
+                val currentItem = controller.currentMediaItem ?: buildMediaItem(song)
+                controller.replaceMediaItem(index, currentItem.buildUpon().setUri(uri).build())
+                controller.seekTo(index, controller.currentPosition.coerceAtLeast(0L))
+                controller.prepare()
+                controller.play()
+                _state.value = _state.value.copy(playbackError = null, isRetryingPlayback = false)
+            } catch (e: Exception) {
+                Log.e("PlayerManager", "Could not retry playback for ${song.id}", e)
+                _state.value = _state.value.copy(
+                    isRetryingPlayback = false,
+                    playbackError = "Couldn't reload \"${song.title}\". ${e.localizedMessage ?: "Check your connection and retry."}"
+                )
+            }
+        }
     }
 
     private fun preResolveUpcoming(currentIndex: Int) {
@@ -417,7 +466,9 @@ object PlayerManager {
                         currentIndex = startIndex,
                         isPlaying = true,
                         isShuffled = isShuffled,
-                        isLoadingYoutube = false
+                        isLoadingYoutube = false,
+                        playbackError = null,
+                        isRetryingPlayback = false
                     )
                     // The media transition callback can fire before PlayerState is updated.
                     // Notify autoplay again now that the authoritative queue is available.
@@ -448,7 +499,9 @@ object PlayerManager {
                 queue = queue,
                 currentIndex = startIndex,
                 isPlaying = true,
-                isShuffled = isShuffled
+                isShuffled = isShuffled,
+                playbackError = null,
+                isRetryingPlayback = false
             )
             // Also evaluate short queues immediately after state is synchronized.
             SmartAutoplayManager.onTrackChanged(song, queue, startIndex)

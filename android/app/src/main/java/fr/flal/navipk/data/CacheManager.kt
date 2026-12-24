@@ -5,11 +5,14 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import fr.flal.navipk.api.Song
 import fr.flal.navipk.api.SubsonicClient
+import fr.flal.navipk.api.isYoutube
 import fr.flal.navipk.api.youtube.YoutubeClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,7 +31,9 @@ data class CacheEntry(
     val duration: Int?,
     val suffix: String?,
     val fileName: String,
-    val cachedAt: Long
+    val cachedAt: Long,
+    // Older index.json files do not contain this field; loadIndex migrates them.
+    val lastAccessedAt: Long = cachedAt
 )
 
 object CacheManager {
@@ -37,6 +42,9 @@ object CacheManager {
     private lateinit var indexFile: File
     private val gson = Gson()
     private val index = mutableMapOf<String, CacheEntry>()
+    private val downloadMutex = Mutex()
+    @Volatile private var maxCacheSizeBytes: Long = 1024L * 1024L * 1024L
+    @Volatile private var currentlyPlayingSongId: String? = null
 
     private val _cachedSongIds = MutableStateFlow<Set<String>>(emptySet())
     val cachedSongIds: StateFlow<Set<String>> = _cachedSongIds.asStateFlow()
@@ -49,11 +57,18 @@ object CacheManager {
         .readTimeout(120, TimeUnit.SECONDS)
         .build()
 
-    fun init(context: Context) {
+    fun init(context: Context, maxCacheSizeMb: Int = 1024) {
         cacheDir = File(context.filesDir, "audio_cache")
         cacheDir.mkdirs()
         indexFile = File(cacheDir, "index.json")
+        setMaxCacheSizeMb(maxCacheSizeMb)
         loadIndex()
+        enforceCacheLimit()
+    }
+
+    fun setMaxCacheSizeMb(sizeMb: Int) {
+        maxCacheSizeBytes = if (sizeMb <= 0) 0L else sizeMb.toLong() * 1024L * 1024L
+        enforceCacheLimit()
     }
 
     private fun loadIndex() {
@@ -61,25 +76,30 @@ object CacheManager {
             try {
                 val type = object : TypeToken<Map<String, CacheEntry>>() {}.type
                 val loaded: Map<String, CacheEntry> = gson.fromJson(indexFile.readText(), type)
-                index.clear()
-                index.putAll(loaded)
+                synchronized(index) {
+                    index.clear()
+                    loaded.forEach { (id, entry) ->
+                        // Gson leaves newly added primitive fields at zero when loading old files.
+                        index[id] = if (entry.lastAccessedAt <= 0L) {
+                            entry.copy(lastAccessedAt = entry.cachedAt)
+                        } else entry
+                    }
+                }
             } catch (_: Exception) {
-                index.clear()
+                synchronized(index) { index.clear() }
             }
         }
-        _cachedSongIds.value = index.keys.toSet()
+        _cachedSongIds.value = synchronized(index) { index.keys.toSet() }
     }
 
     private fun saveIndex() {
-        indexFile.writeText(gson.toJson(index))
-        _cachedSongIds.value = index.keys.toSet()
+        val snapshot = synchronized(index) { index.toMap() }
+        indexFile.writeText(gson.toJson(snapshot))
+        _cachedSongIds.value = snapshot.keys
     }
 
     fun getPlaybackUri(songId: String): String {
-        if (songId.startsWith("yt:")) {
-            return YoutubeClient.getCachedStreamUrl(songId.removePrefix("yt:")) ?: ""
-        }
-        val entry = index[songId]
+        val entry = synchronized(index) { index[songId] }
         if (entry != null) {
             val file = File(cacheDir, entry.fileName)
             if (file.exists()) return file.toURI().toString()
@@ -87,84 +107,132 @@ object CacheManager {
         return SubsonicClient.getStreamUrl(songId)
     }
 
+    /** Called when Media3 actually transitions to a track, not when a queue is merely prepared. */
+    fun markPlayed(songId: String?) {
+        currentlyPlayingSongId = songId
+        if (songId.isNullOrBlank()) return
+        val updated = synchronized(index) {
+            val entry = index[songId] ?: return@synchronized false
+            index[songId] = entry.copy(lastAccessedAt = System.currentTimeMillis())
+            true
+        }
+        if (updated) saveIndex()
+        enforceCacheLimit()
+    }
+
     suspend fun downloadSong(song: Song) {
-        if (index.containsKey(song.id)) return
+        // YouTube URLs are temporary stream URLs, not Navidrome file IDs. They must not enter this cache.
+        if (song.isYoutube) {
+            _downloadStates.value = _downloadStates.value - song.id
+            return
+        }
 
-        _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DOWNLOADING)
+        downloadMutex.withLock {
+            if (synchronized(index) { index.containsKey(song.id) }) return
+            _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DOWNLOADING)
 
-        try {
-            val url = SubsonicClient.getStreamUrl(song.id)
-            val suffix = song.suffix ?: "mp3"
-            val fileName = "${song.id}.$suffix"
+            val suffix = (song.suffix ?: "mp3").lowercase().filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
+            val safeId = song.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val fileName = "$safeId.$suffix"
             val targetFile = File(cacheDir, fileName)
+            val tempFile = File(cacheDir, "$fileName.part")
 
-            withContext(Dispatchers.IO) {
-                val request = Request.Builder().url(url).build()
-                val response = httpClient.newCall(request).execute()
-                response.use { resp ->
-                    if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
-                    resp.body?.byteStream()?.use { input ->
-                        targetFile.outputStream().use { output ->
-                            input.copyTo(output)
+            try {
+                val url = SubsonicClient.getStreamUrl(song.id)
+                withContext(Dispatchers.IO) {
+                    tempFile.delete()
+                    val request = Request.Builder().url(url).build()
+                    val response = httpClient.newCall(request).execute()
+                    response.use { resp ->
+                        if (!resp.isSuccessful) throw IllegalStateException("Download failed (HTTP ${resp.code})")
+                        val body = resp.body ?: throw IllegalStateException("The server returned an empty audio file")
+                        body.byteStream().use { input ->
+                            tempFile.outputStream().use { output -> input.copyTo(output) }
                         }
-                    } ?: throw Exception("Empty body")
+                    }
+                    if (!tempFile.exists() || tempFile.length() == 0L) {
+                        throw IllegalStateException("The downloaded audio file is empty")
+                    }
+                    if (targetFile.exists() && !targetFile.delete()) {
+                        throw IllegalStateException("Could not replace the existing cached file")
+                    }
+                    if (!tempFile.renameTo(targetFile)) {
+                        throw IllegalStateException("Could not finalize the downloaded audio file")
+                    }
                 }
-            }
 
-            val entry = CacheEntry(
-                songId = song.id,
-                title = song.title,
-                artist = song.artist,
-                album = song.album,
-                albumId = song.albumId,
-                coverArt = song.coverArt,
-                duration = song.duration,
-                suffix = suffix,
-                fileName = fileName,
-                cachedAt = System.currentTimeMillis()
-            )
-            index[song.id] = entry
-            saveIndex()
-            _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DONE)
-        } catch (_: Exception) {
-            _downloadStates.value = _downloadStates.value + (song.id to DownloadState.ERROR)
+                val now = System.currentTimeMillis()
+                val entry = CacheEntry(
+                    songId = song.id,
+                    title = song.title,
+                    artist = song.artist,
+                    album = song.album,
+                    albumId = song.albumId,
+                    coverArt = song.coverArt,
+                    duration = song.duration,
+                    suffix = suffix,
+                    fileName = fileName,
+                    cachedAt = now,
+                    lastAccessedAt = now
+                )
+                synchronized(index) { index[song.id] = entry }
+                saveIndex()
+                _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DONE)
+                // Enforce the configured limit after every successful download.
+                // The currently playing track is protected from eviction.
+                enforceCacheLimit()
+            } catch (_: Exception) {
+                tempFile.delete()
+                if (!synchronized(index) { index.containsKey(song.id) }) targetFile.delete()
+                _downloadStates.value = _downloadStates.value + (song.id to DownloadState.ERROR)
+            }
         }
     }
 
     suspend fun downloadSongs(songs: List<Song>) {
-        for (song in songs) {
-            downloadSong(song)
-        }
+        for (song in songs) downloadSong(song)
     }
 
     fun removeSong(songId: String) {
-        val entry = index.remove(songId) ?: return
+        val entry = synchronized(index) { index.remove(songId) } ?: return
         File(cacheDir, entry.fileName).delete()
         saveIndex()
         _downloadStates.value = _downloadStates.value - songId
     }
 
     fun clearCache() {
-        index.keys.toList().forEach { removeSong(it) }
+        val protectedId = currentlyPlayingSongId
+        synchronized(index) { index.keys.toList() }
+            .filter { it != protectedId }
+            .forEach { removeSong(it) }
     }
 
     fun getCacheSizeBytes(): Long {
-        return index.values.sumOf { entry ->
+        return synchronized(index) { index.values.toList() }.sumOf { entry ->
             File(cacheDir, entry.fileName).let { if (it.exists()) it.length() else 0L }
         }
     }
 
+    fun enforceCacheLimit() {
+        val limit = maxCacheSizeBytes
+        if (limit > 0L) evictToLimit(limit)
+    }
+
+    /** Evicts least-recently-played entries first; the active track is never deleted. */
     fun evictToLimit(maxBytes: Long) {
-        if (getCacheSizeBytes() <= maxBytes) return
-        val sorted = index.values.sortedBy { it.cachedAt }
-        for (entry in sorted) {
+        if (maxBytes <= 0L || getCacheSizeBytes() <= maxBytes) return
+        val protectedId = currentlyPlayingSongId
+        val oldestFirst = synchronized(index) { index.values.toList() }
+            .filter { it.songId != protectedId }
+            .sortedBy { it.lastAccessedAt }
+        for (entry in oldestFirst) {
             removeSong(entry.songId)
             if (getCacheSizeBytes() <= maxBytes) break
         }
     }
 
     fun getCachedSongs(): List<CacheEntry> {
-        return index.values.sortedByDescending { it.cachedAt }
+        return synchronized(index) { index.values.sortedByDescending { it.cachedAt } }
     }
 
     fun toSong(entry: CacheEntry): Song {
