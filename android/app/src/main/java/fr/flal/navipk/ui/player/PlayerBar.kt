@@ -62,9 +62,9 @@ fun MiniPlayer(
             .fillMaxWidth()
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .offset { IntOffset(dragOffsetX.value.roundToInt(), 0) }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(CardDark.copy(alpha = 0.97f))
-            .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
+            .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
             .pointerInput(song.id) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
@@ -124,7 +124,7 @@ fun MiniPlayer(
                     contentDescription = null,
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .background(SurfaceVariantDark),
                     contentScale = ContentScale.Crop
                 )
