@@ -68,7 +68,7 @@ fun ArtistsScreen(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(22.dp))
                     .background(Brush.linearGradient(listOf(AccentBlueDark, AccentIndigo))),
                 contentAlignment = Alignment.Center
             ) {
@@ -131,8 +131,8 @@ fun ArtistsScreen(
                             }
                         },
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(22.dp))
+                            .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                             .clickable { onArtistClick(artist.id) }
                     )
                 }
