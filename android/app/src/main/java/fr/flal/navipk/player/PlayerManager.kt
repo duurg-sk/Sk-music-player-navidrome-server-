@@ -274,6 +274,9 @@ object PlayerManager {
                 _state.value = _state.value.copy(isPlaying = isPlaying)
                 if (!isPlaying) persistQueueSnapshot()
                 val song = _state.value.currentSong
+                if (isPlaying && song != null) {
+                    PhaseTwoManager.addHistory(song, mediaController?.currentPosition ?: 0L)
+                }
                 if (song != null && !song.isYoutube) {
                     if (reportedSong?.id != song.id) {
                         finishReportedPlayback()
@@ -341,7 +344,6 @@ object PlayerManager {
                 }
                 if (song != null) automaticRetryAttempts.remove(song.id)
                 CacheManager.markPlayed(song?.id)
-                song?.let { PhaseTwoManager.addHistory(it, controller?.currentPosition ?: 0L) }
                 persistQueueSnapshot()
                 _state.value = _state.value.copy(
                     currentSong = song,
