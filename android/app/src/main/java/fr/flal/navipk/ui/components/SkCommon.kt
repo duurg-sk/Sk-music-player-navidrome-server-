@@ -77,14 +77,14 @@ fun SkTopBar(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        colors = listOf(AccentBlueDark, AccentIndigo)
+                                        colors = listOf(AccentBlue, AccentIndigo)
                                     )
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "SK",
-                                color = Color.White,
+                                color = NearBlack,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -172,7 +172,7 @@ fun LibrarySegmentedSwitcher(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF13131C))
+            .background(SurfaceVariantDark)
             .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
             .padding(4.dp)
             .horizontalScroll(rememberScrollState()),
