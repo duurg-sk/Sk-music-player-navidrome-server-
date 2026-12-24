@@ -104,7 +104,7 @@ fun ArtistsScreen(
                 items(artists) { artist ->
                     ListItem(
                         colors = ListItemDefaults.colors(
-                            containerColor = Color(0xFF12121A),
+                            containerColor = CardDark,
                             headlineColor = TextPrimary,
                             supportingColor = TextSecondary
                         ),
