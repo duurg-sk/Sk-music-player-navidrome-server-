@@ -1,6 +1,9 @@
 package fr.flal.navipk.ui.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -122,17 +125,24 @@ fun LyricsPanel(
                 )
             }
             else -> itemsIndexed(lines) { index, line ->
+                val isActiveLine = hasSyncedLyrics && index == activeIndex
                 Text(
                     text = line.text,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (isActiveLine) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                            else Color.Transparent
+                        )
                         .then(if (line.timeMs != Long.MAX_VALUE) Modifier.clickable { onSeek(line.timeMs) } else Modifier)
-                        .padding(vertical = 8.dp, horizontal = 10.dp),
-                    color = if (hasSyncedLyrics && index == activeIndex) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = if (hasSyncedLyrics && index == activeIndex) (fontSizeSp + 3f).sp else fontSizeSp.sp,
-                    fontWeight = if (hasSyncedLyrics && index == activeIndex) FontWeight.Bold else FontWeight.Medium,
-                    textAlign = TextAlign.Center
+                        .padding(vertical = 12.dp, horizontal = 12.dp),
+                    color = if (isActiveLine) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    fontSize = if (isActiveLine) (fontSizeSp + 3f).sp else fontSizeSp.sp,
+                    fontWeight = if (isActiveLine) FontWeight.Bold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    lineHeight = (fontSizeSp * 1.45f).sp
                 )
             }
         }
