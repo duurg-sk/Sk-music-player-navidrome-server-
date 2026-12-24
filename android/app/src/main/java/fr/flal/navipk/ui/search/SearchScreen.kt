@@ -144,7 +144,7 @@ fun SearchScreen(
                     focusedContainerColor = SurfaceVariantDark,
                     unfocusedContainerColor = SurfaceVariantDark,
                     focusedBorderColor = AccentBlue,
-                    unfocusedBorderColor = SkCardBorderStrong,
+                    unfocusedBorderColor = SkCardBorder,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary
                 ),
@@ -241,9 +241,9 @@ fun SearchScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(22.dp))
                             .background(CardDark)
-                            .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+                            .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                     ) {
                         item {
                             Text(
@@ -282,9 +282,9 @@ fun SearchScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(22.dp))
                             .background(CardDark)
-                            .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
+                            .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                     ) {
                         if (artists.isNotEmpty()) {
                             item {
