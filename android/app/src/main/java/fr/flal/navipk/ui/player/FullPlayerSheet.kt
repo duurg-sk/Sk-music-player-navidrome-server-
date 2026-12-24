@@ -3,6 +3,7 @@ package fr.flal.navipk.ui.player
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -50,6 +52,7 @@ import fr.flal.navipk.api.isYoutube
 import fr.flal.navipk.data.CacheManager
 import fr.flal.navipk.data.DownloadState
 import fr.flal.navipk.data.YouTubeLibraryManager
+import fr.flal.navipk.data.PreferencesManager
 import fr.flal.navipk.player.PlayerManager
 import fr.flal.navipk.player.PlayerState
 import fr.flal.navipk.player.RadioManager
@@ -127,6 +130,14 @@ private fun NowPlayingContent(
     onQueueClick: () -> Unit
 ) {
     val song = playerState.currentSong
+    val appContext = LocalContext.current
+    val playerPreferences = remember(appContext) { PreferencesManager(appContext) }
+    val lyricsFontSize = when (playerPreferences.getLyricsTextSize()) {
+        "small" -> 15f
+        "large" -> 23f
+        else -> 18f
+    }
+    val artworkStyle = playerPreferences.getPlayerArtworkStyle()
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     val ytFavIds by YouTubeLibraryManager.favoriteSongIds.collectAsState()
@@ -159,6 +170,8 @@ private fun NowPlayingContent(
     var showSleepTimer by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
+    var customSleepMinutes by rememberSaveable { mutableStateOf("90") }
+    var sleepAfterTracks by rememberSaveable { mutableStateOf("5") }
     val sleepTimer by fr.flal.navipk.player.PhaseTwoManager.sleepTimer.collectAsState()
 
     LaunchedEffect(playerState.isPlaying, playerState.currentSong) {
@@ -227,45 +240,90 @@ private fun NowPlayingContent(
 
         Spacer(modifier = Modifier.weight(1f))
 
+        val flipAngle by animateFloatAsState(
+            targetValue = if (showLyrics) 180f else 0f,
+            label = "artworkLyricsFlip"
+        )
+        val showLyricsFace = flipAngle > 90f
+        val artworkShape = when (artworkStyle) {
+            "circle" -> CircleShape
+            "square" -> RoundedCornerShape(5.dp)
+            else -> RoundedCornerShape(28.dp)
+        }
         Box(
-            modifier = Modifier.fillMaxWidth(0.80f).aspectRatio(1f),
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .aspectRatio(0.88f)
+                .graphicsLayer {
+                    rotationY = flipAngle
+                    cameraDistance = 20f * density
+                }
+                .clip(RoundedCornerShape(28.dp))
+                .background(CardDark)
+                .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(28.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Crossfade(targetState = coverUrl, label = "albumArt") { url ->
-                CachedArtworkImage(
-                    imageUrl = url,
-                    cacheKey = "player-cover-" + (song?.coverArt ?: song?.id ?: "empty") + "-500",
-                    contentDescription = song?.title,
-                    modifier = Modifier.fillMaxSize()
-                        .clip(RoundedCornerShape(28.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(28.dp))
-                        .background(CardDark)
-                )
-            }
-            if (playerState.isBuffering || playerState.isLoadingYoutube || playerState.isRetryingPlayback) {
-                Surface(
-                    color = NearBlack.copy(alpha = 0.72f),
-                    shape = RoundedCornerShape(18.dp)
+            if (!showLyricsFace) {
+                Crossfade(targetState = coverUrl, label = "albumArt") { url ->
+                    CachedArtworkImage(
+                        imageUrl = url,
+                        cacheKey = "player-cover-" + (song?.coverArt ?: song?.id ?: "empty") + "-500",
+                        contentDescription = song?.title,
+                        modifier = Modifier.fillMaxSize().clip(artworkShape).background(CardDark)
+                    )
+                }
+                if (playerState.isBuffering || playerState.isLoadingYoutube || playerState.isRetryingPlayback) {
+                    Surface(
+                        color = NearBlack.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(18.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = AccentBlue
+                            )
+                            Text(
+                                if (playerState.isLoadingYoutube) "Loading YouTube audio…"
+                                else if (playerState.isRetryingPlayback) "Retrying…"
+                                else "Buffering…",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = AccentBlue
-                        )
-                        Text(
-                            if (playerState.isLoadingYoutube) "Loading YouTube audio…"
-                            else if (playerState.isRetryingPlayback) "Retrying…"
-                            else "Buffering…",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text("LYRICS", color = AccentBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                            Text(song?.title.orEmpty(), color = OnPlayerPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                        TextButton(onClick = { showLyrics = false }) {
+                            Text("Artwork", color = AccentBlue)
+                        }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    LyricsPanel(
+                        song = song,
+                        positionMs = currentPosition,
+                        onSeek = { PlayerManager.seekTo(it) },
+                        fontSizeSp = lyricsFontSize,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
@@ -316,8 +374,8 @@ private fun NowPlayingContent(
         Spacer(modifier = Modifier.height(14.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { showLyrics = true }) {
-                Text("Lyrics", color = OnPlayerSecondary)
+            TextButton(onClick = { showLyrics = !showLyrics }) {
+                Text(if (showLyrics) "Artwork" else "Lyrics", color = if (showLyrics) AccentBlue else OnPlayerSecondary)
             }
             TextButton(onClick = { showHistory = true }) {
                 Text("History", color = OnPlayerSecondary)
@@ -325,20 +383,15 @@ private fun NowPlayingContent(
             TextButton(onClick = { showSleepTimer = true }) {
                 Text(
                     sleepTimer?.let {
-                        if (it.endOfTrack) "Sleep: end of track"
-                        else "Sleep: " + (((it.deadlineMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L).toString() + " min")
+                        when {
+                            it.endOfTrack -> "Sleep: end of song"
+                            it.remainingTracks != null -> "Sleep: after ${it.remainingTracks} songs"
+                            else -> "Sleep: " + (((it.deadlineMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L).toString() + " min")
+                        }
                     } ?: "Sleep timer",
                     color = AccentBlue
                 )
             }
-        }
-        if (showLyrics) {
-            AlertDialog(
-                onDismissRequest = { showLyrics = false },
-                title = { Text("Lyrics") },
-                text = { LyricsPanel(song = song, positionMs = currentPosition) },
-                confirmButton = { TextButton(onClick = { showLyrics = false }) { Text("Close") } }
-            )
         }
         if (showHistory) {
             val history = fr.flal.navipk.player.PhaseTwoManager.getHistory().take(12)
@@ -377,29 +430,71 @@ private fun NowPlayingContent(
         }
         if (showSleepTimer) {
             AlertDialog(
+                containerColor = CardDark,
                 onDismissRequest = { showSleepTimer = false },
-                title = { Text("Sleep timer") },
+                title = { Text("Sleep timer", color = TextPrimary) },
                 text = {
-                    Column {
-                        listOf(15, 30, 45, 60).forEach { minutes ->
-                            TextButton(onClick = {
-                                fr.flal.navipk.player.PhaseTwoManager.setSleepTimer(minutes)
-                                showSleepTimer = false
-                            }) { Text("$minutes minutes") }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Stop after a duration", color = TextSecondary, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(15, 30, 45, 60).forEach { minutes ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        fr.flal.navipk.player.PhaseTwoManager.setSleepTimer(minutes)
+                                        showSleepTimer = false
+                                    },
+                                    label = { Text("$minutes m") }
+                                )
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = customSleepMinutes,
+                                onValueChange = { customSleepMinutes = it.filter(Char::isDigit).take(4) },
+                                label = { Text("Custom minutes") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                            Button(
+                                enabled = (customSleepMinutes.toIntOrNull() ?: 0) in 1..1440,
+                                onClick = {
+                                    fr.flal.navipk.player.PhaseTwoManager.setSleepTimer(customSleepMinutes.toInt())
+                                    showSleepTimer = false
+                                }
+                            ) { Text("Set") }
+                        }
+                        HorizontalDivider(color = SkCardBorder)
+                        Text("Stop after a number of songs", color = TextSecondary, fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = sleepAfterTracks,
+                                onValueChange = { sleepAfterTracks = it.filter(Char::isDigit).take(3) },
+                                label = { Text("Number of songs") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                            Button(
+                                enabled = (sleepAfterTracks.toIntOrNull() ?: 0) in 1..999,
+                                onClick = {
+                                    fr.flal.navipk.player.PhaseTwoManager.setSleepAfterTracks(sleepAfterTracks.toInt())
+                                    showSleepTimer = false
+                                }
+                            ) { Text("Set") }
                         }
                         TextButton(onClick = {
                             fr.flal.navipk.player.PhaseTwoManager.setSleepAtEndOfTrack()
                             showSleepTimer = false
-                        }) { Text("At the end of this track") }
+                        }) { Text("At the end of this song") }
                         if (sleepTimer != null) {
                             TextButton(onClick = {
                                 fr.flal.navipk.player.PhaseTwoManager.clearSleepTimer()
                                 showSleepTimer = false
-                            }) { Text("Cancel timer") }
+                            }) { Text("Cancel active timer", color = AccentRose) }
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { showSleepTimer = false }) { Text("Close") } }
+                confirmButton = { TextButton(onClick = { showSleepTimer = false }) { Text("Done", color = AccentBlue) } }
             )
         }
 
