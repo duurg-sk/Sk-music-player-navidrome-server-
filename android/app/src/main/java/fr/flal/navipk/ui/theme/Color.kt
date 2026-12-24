@@ -2,35 +2,36 @@ package fr.flal.navipk.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Obsidian dark palette matching the sk music player preview
-val NearBlack = Color(0xFF0E0E12)
-val SkNavBg = Color(0xFF101016)
-val SurfaceDark = Color(0xFF121218)
-val SurfaceVariantDark = Color(0xFF141420)
-val CardDark = Color(0xFF181822)
-val SkCardBorder = Color(0x14FFFFFF) // white/8%
-val SkCardBorderStrong = Color(0x1FFFFFFF) // white/12%
+// Modern nocturnal palette: deep graphite with a vivid lime signature accent.
+val NearBlack = Color(0xFF090D0B)
+val SkNavBg = Color(0xFF0D130F)
+val SurfaceDark = Color(0xFF121A15)
+val SurfaceVariantDark = Color(0xFF17211A)
+val CardDark = Color(0xFF1C2820)
+val SkCardBorder = Color(0x1FFFFFFF)
+val SkCardBorderStrong = Color(0x30FFFFFF)
 
-// Primary & semantic accents (Blue / Indigo / Purple / Emerald / Amber / Rose)
-val AccentBlue = Color(0xFF3B82F6)
-val AccentBlueDark = Color(0xFF2563EB)
-val AccentIndigo = Color(0xFF6366F1)
-val AccentPurple = Color(0xFF9333EA)
-val AccentPurpleLight = Color(0xFFA855F7)
-val AccentEmerald = Color(0xFF10B981)
-val AccentAmber = Color(0xFFF59E0B)
-val AccentRose = Color(0xFFF43F5E)
+// Brand and semantic accents.
+val AccentBlue = Color(0xFFC4F078)       // signature lime
+val AccentBlueDark = Color(0xFF477A43)   // accessible filled-action green
+val AccentIndigo = Color(0xFF8FCB82)     // fresh mint
+val AccentPurple = Color(0xFF9B8CFF)
+val AccentPurpleLight = Color(0xFFB6A8FF)
+val AccentEmerald = Color(0xFF58D6A0)
+val AccentAmber = Color(0xFFFFC36B)
+val AccentRose = Color(0xFFFF7894)
 
-// Mix card gradient backdrop
-val MixCardStart = Color(0xFF181226)
-val MixCardEnd = Color(0xFF121424)
+// Curated mix surfaces.
+val MixCardStart = Color(0xFF1C2A20)
+val MixCardEnd = Color(0xFF17201C)
 
-// Text & Semantic Player colors
-val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFFA3A3A3) // neutral-400
-val TextMuted = Color(0xFF737373) // neutral-500
+// Text hierarchy.
+val TextPrimary = Color(0xFFF4F7F1)
+val TextSecondary = Color(0xFFB1BDB3)
+val TextMuted = Color(0xFF7E8B81)
 
-val PlayerOverlay = Color(0xCC0E0E13)
-val OnPlayerPrimary = Color(0xFFFFFFFF)
-val OnPlayerSecondary = Color(0xB3FFFFFF)
-val OnPlayerTertiary = Color(0x80FFFFFF)
+// Full-player overlay palette.
+val PlayerOverlay = Color(0xE6090D0B)
+val OnPlayerPrimary = Color(0xFFF7FAF3)
+val OnPlayerSecondary = Color(0xC8E5EDE2)
+val OnPlayerTertiary = Color(0x85D1DCD2)
