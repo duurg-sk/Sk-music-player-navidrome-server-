@@ -43,11 +43,11 @@
 - Favorites screen (tracks, albums, artists, YouTube)
 
 ### Premium UI
-- Dark-first theme with dynamic colors extracted from album art (Palette API)
-- Animated color transitions (500 ms crossfade) on track change
-- Full-screen player in a modal bottom sheet with blurred album art background
-- Mini player with progress bar, marquee text, and crossfade animations
-- 5-tab bottom navigation (Home, Search, Favorites, Playlists, Downloads)
+- Refined graphite-and-lime dark theme with layered surfaces, clear typography, and consistent rounded components
+- Album-art-led full-screen player with a softly blurred artwork backdrop and high-contrast transport controls
+- Compact mini player with live progress, swipe-to-skip gestures, and quick playback controls
+- Streamlined 5-tab navigation (Home, Search, Favorites, Playlists, Downloads)
+- Cohesive visual language across library browsing, search, playlists, downloads, settings, and sign-in
 
 ## Tech Stack
 
