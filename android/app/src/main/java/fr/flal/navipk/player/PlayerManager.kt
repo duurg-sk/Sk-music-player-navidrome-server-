@@ -291,7 +291,7 @@ object PlayerManager {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 _state.value = _state.value.copy(isBuffering = playbackState == Player.STATE_BUFFERING)
                 if (playbackState == Player.STATE_ENDED) {
-                    PhaseTwoManager.onTrackEnded()
+                    if (PhaseTwoManager.onTrackEnded()) return
                     val controller = mediaController ?: return
                     // STATE_ENDED can reset currentPosition; report the full duration
                     // so Navidrome can apply its stopped-state scrobble threshold.
@@ -328,6 +328,9 @@ object PlayerManager {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                    PhaseTwoManager.onTrackEnded()
+                }
                 val controller = mediaController
                 if (reportedSong != null && reportedSong?.id != mediaItem?.mediaId) {
                     finishReportedPlayback(lastReportedPositionMs)
