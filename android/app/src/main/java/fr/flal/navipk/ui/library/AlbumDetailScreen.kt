@@ -241,7 +241,7 @@ fun SongItem(
 
     ListItem(
         colors = ListItemDefaults.colors(
-            containerColor = Color.Transparent,
+            containerColor = SurfaceVariantDark.copy(alpha = 0.72f),
             headlineColor = TextPrimary,
             supportingColor = TextSecondary,
             trailingIconColor = TextSecondary
@@ -268,8 +268,8 @@ fun SongItem(
                     imageUrl = song.coverArtUrl(100),
                     cacheKey = "song-cover-" + (song.coverArt ?: song.id) + "-100",
                     contentDescription = song.title,
-                    modifier = Modifier.size(44.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                    modifier = Modifier.size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(CardDark)
                 )
             } else {
@@ -466,7 +466,10 @@ fun SongItem(
                 }
             }
         },
-        modifier = modifier.clickable(onClick = onClick)
+        modifier = modifier
+            .padding(vertical = 3.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
     )
 
     if (showPlaylistDialog) {
