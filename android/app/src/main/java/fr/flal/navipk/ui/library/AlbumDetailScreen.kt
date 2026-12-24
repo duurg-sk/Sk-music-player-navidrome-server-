@@ -268,7 +268,7 @@ fun SongItem(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1E1E28)),
+                        .background(CardDark),
                     contentScale = ContentScale.Crop
                 )
             } else {
