@@ -1,23 +1,31 @@
 package fr.flal.navipk.ui.settings
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.QueueMusic
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,7 +33,6 @@ import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.data.PreferencesManager
 import fr.flal.navipk.player.SmartAutoplayManager
 import fr.flal.navipk.player.PlayerManager
-import fr.flal.navipk.player.PlaybackReportDiagnostics
 import fr.flal.navipk.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -35,8 +42,6 @@ fun SettingsScreen(
     onLogout: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val playbackReports by PlaybackReportDiagnostics.entries.collectAsState()
     val refillStatus by SmartAutoplayManager.lastRefillSummary.collectAsState()
     val isRefilling by SmartAutoplayManager.isFetchingAutoplay.collectAsState()
     var isTestingConnection by remember { mutableStateOf(false) }
@@ -52,293 +57,286 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(NearBlack)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 18.dp)
+            .padding(top = 10.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // Server Section
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SurfaceVariantDark)
-                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
-                .padding(16.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = "Navidrome Server",
-                fontSize = 15.sp,
+                "Your listening setup",
+                color = TextPrimary,
+                fontSize = 25.sp,
                 fontWeight = FontWeight.Bold,
-                color = AccentBlue
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "sk Music Cloud Server",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = TextPrimary
+                letterSpacing = (-0.6).sp
             )
             Text(
-                text = "User: ${preferencesManager.getUsername()}",
-                fontSize = 12.sp,
-                color = TextSecondary
+                "Manage your music server and playback experience.",
+                color = TextSecondary,
+                fontSize = 13.sp
             )
-            Spacer(Modifier.height(12.dp))
-
-            Button(
-                onClick = {
-                    isTestingConnection = true
-                    testResult = null
-                    scope.launch {
-                        val start = System.currentTimeMillis()
-                        try {
-                            val res = SubsonicClient.getApi().ping()
-                            val elapsed = System.currentTimeMillis() - start
-                            if (res.subsonicResponse.status == "ok") {
-                                testSuccess = true
-                                testResult = "Connected (${elapsed}ms) - Subsonic v${res.subsonicResponse.version}"
-                            } else {
-                                testSuccess = false
-                                testResult = "Server returned error: ${res.subsonicResponse.error?.message}"
-                            }
-                        } catch (e: Exception) {
-                            testSuccess = false
-                            testResult = "Connection failed: ${e.localizedMessage}"
-                        } finally {
-                            isTestingConnection = false
-                        }
-                    }
-                },
-                enabled = !isTestingConnection,
-                colors = ButtonDefaults.buttonColors(containerColor = AccentBlueDark),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (isTestingConnection) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = Color.White
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text("Test Connection")
-            }
-
-            if (testResult != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = testResult!!,
-                    fontSize = 12.sp,
-                    color = if (testSuccess == true) AccentEmerald else AccentRose
-                )
-            }
         }
 
-        // Navidrome playback report diagnostics
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SurfaceVariantDark)
-                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
-                .padding(16.dp)
-        ) {
-            Text(
-                text = "ListenBrainz / Playback diagnostics",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = AccentBlue
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "This app reports playback to Navidrome. Navidrome then forwards eligible plays to ListenBrainz.",
-                fontSize = 12.sp,
-                color = TextSecondary
-            )
-            Spacer(Modifier.height(10.dp))
-            Text("Navidrome player ID: ${PlaybackReportDiagnostics.CLIENT_ID}", fontSize = 13.sp, color = TextPrimary)
-            Text(
-                text = "User-Agent: ${PlaybackReportDiagnostics.USER_AGENT}",
-                fontSize = 11.sp,
-                color = TextSecondary
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Important: In your Navidrome web settings, open the Players section for this user and enable external scrobbling for the NaviPK player. This setting is separate from Symfonium.",
-                fontSize = 12.sp,
-                color = AccentAmber
-            )
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = if (playbackReports.isEmpty()) {
-                    "No playback report captured yet. Play a Navidrome song through to the end, then return here."
-                } else {
-                    "Latest report: ${playbackReports.last().state} — ${playbackReports.last().result}"
-                },
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (playbackReports.lastOrNull()?.result == "ACCEPTED") AccentEmerald else TextPrimary
-            )
-            Text(
-                text = "Captured reports: ${playbackReports.size} (latest 100 kept during this app session)",
-                fontSize = 11.sp,
-                color = TextSecondary
-            )
-            playbackReports.takeLast(5).asReversed().forEach { entry ->
-                Text(
-                    text = entry.asLine(),
-                    fontSize = 10.sp,
-                    color = if (entry.result == "ACCEPTED") AccentEmerald else AccentRose,
-                    modifier = Modifier.padding(top = 5.dp)
-                )
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
+        SettingsSectionTitle(
+            title = "MUSIC SERVER",
+            subtitle = "Your connected library",
+            icon = Icons.Default.Cloud,
+            accent = AccentBlue
+        )
+        SettingsGroup {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(AccentBlue.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(23.dp))
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("sk Music Cloud Server", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Connected as \${preferencesManager.getUsername()}", color = TextSecondary, fontSize = 12.sp)
+                    }
+                    Icon(Icons.Default.CheckCircle, contentDescription = "Configured", tint = AccentEmerald, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+                Button(
                     onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(
-                            ClipData.newPlainText("Playback diagnostics", PlaybackReportDiagnostics.exportText())
-                        )
+                        isTestingConnection = true
+                        testResult = null
+                        scope.launch {
+                            val start = System.currentTimeMillis()
+                            try {
+                                val res = SubsonicClient.getApi().ping()
+                                val elapsed = System.currentTimeMillis() - start
+                                if (res.subsonicResponse.status == "ok") {
+                                    testSuccess = true
+                                    testResult = "Connected · \${elapsed} ms · Subsonic v\${res.subsonicResponse.version}"
+                                } else {
+                                    testSuccess = false
+                                    testResult = "Server error: \${res.subsonicResponse.error?.message}"
+                                }
+                            } catch (e: Exception) {
+                                testSuccess = false
+                                testResult = "Connection failed: \${e.localizedMessage ?: "Unknown error"}"
+                            } finally {
+                                isTestingConnection = false
+                            }
+                        }
                     },
-                    modifier = Modifier.weight(1f)
+                    enabled = !isTestingConnection,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = NearBlack)
                 ) {
-                    Text("Copy diagnostics")
+                    if (isTestingConnection) {
+                        CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = NearBlack)
+                        Spacer(Modifier.width(9.dp))
+                    } else {
+                        Icon(Icons.Default.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(9.dp))
+                    }
+                    Text(if (isTestingConnection) "Checking server…" else "Test connection", fontWeight = FontWeight.SemiBold)
                 }
+                if (testResult != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (testSuccess == true) AccentEmerald else AccentRose))
+                        Text(testResult!!, color = if (testSuccess == true) AccentEmerald else AccentRose, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        SettingsSectionTitle(
+            title = "PLAYBACK EXPERIENCE",
+            subtitle = "Keep the music flowing",
+            icon = Icons.Default.AutoAwesome,
+            accent = AccentPurpleLight
+        )
+        SettingsGroup {
+            SettingsToggleRow(
+                title = "Smart Autoplay",
+                subtitle = "Find matching songs when your queue gets low",
+                icon = Icons.Default.AutoAwesome,
+                iconTint = AccentPurpleLight,
+                checked = autoplayEnabled,
+                onCheckedChange = {
+                    autoplayEnabled = it
+                    preferencesManager.setAutoplayEnabled(it)
+                    SmartAutoplayManager.setAutoplayEnabled(it)
+                }
+            )
+            SettingsRowDivider()
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Autoplay activity", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            refillStatus ?: "No refill has been attempted in this session.",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                    }
+                    if (isRefilling) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = AccentPurpleLight)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 OutlinedButton(
-                    onClick = { PlaybackReportDiagnostics.clear() },
-                    modifier = Modifier.weight(1f),
-                    enabled = playbackReports.isNotEmpty()
+                    onClick = { PlayerManager.requestAutoplayRefill() },
+                    enabled = !isRefilling,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AccentPurpleLight.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AccentPurpleLight)
                 ) {
-                    Text("Clear")
-                }
-            }
-        }
-
-        // Smart Autoplay Section
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SurfaceVariantDark)
-                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
-                .padding(16.dp)
-        ) {
-            Text(
-                text = "Smart Autoplay (YouTube Music style)",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = AccentPurpleLight
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Automatically finds and enqueues matching songs from your Navidrome library when the queue gets low.",
-                fontSize = 12.sp,
-                color = TextSecondary
-            )
-            Spacer(Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Enable Smart Autoplay", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-                    Text("Continuous playback with recommendations", fontSize = 12.sp, color = TextSecondary)
-                }
-                Switch(
-                    checked = autoplayEnabled,
-                    onCheckedChange = {
-                        autoplayEnabled = it
-                        preferencesManager.setAutoplayEnabled(it)
-                        SmartAutoplayManager.setAutoplayEnabled(it)
-                    }
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Text("Autoplay diagnostics", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = TextPrimary)
-            Text(
-                text = refillStatus ?: "No refill has been attempted in this session.",
-                fontSize = 12.sp,
-                color = TextSecondary
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { PlayerManager.requestAutoplayRefill() },
-                enabled = !isRefilling,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (isRefilling) {
-                    CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(8.dp))
+                    Text(if (isRefilling) "Finding tracks…" else "Run autoplay now")
                 }
-                Text("Run Smart Autoplay test now")
             }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = SkCardBorder)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Automatic Queue Additions", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-                    Text("Append recommended tracks before queue finishes", fontSize = 12.sp, color = TextSecondary)
+            SettingsRowDivider()
+            SettingsToggleRow(
+                title = "Automatic queue additions",
+                subtitle = "Append recommended tracks before the queue ends",
+                icon = Icons.Default.QueueMusic,
+                iconTint = AccentBlue,
+                checked = autoQueueAllowed,
+                onCheckedChange = {
+                    autoQueueAllowed = it
+                    preferencesManager.setAutoQueueAdditionEnabled(it)
+                    SmartAutoplayManager.setAutoQueueAdditionsAllowed(it)
                 }
-                Switch(
-                    checked = autoQueueAllowed,
-                    onCheckedChange = {
-                        autoQueueAllowed = it
-                        preferencesManager.setAutoQueueAdditionEnabled(it)
-                        SmartAutoplayManager.setAutoQueueAdditionsAllowed(it)
-                    }
-                )
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = SkCardBorder)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Text("Save to Navidrome Playlist", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
-                    Text("Save recommendation batches to '{title} yt recommend'", fontSize = 12.sp, color = TextSecondary)
+            )
+            SettingsRowDivider()
+            SettingsToggleRow(
+                title = "Save recommendations to playlist",
+                subtitle = "Save batches to a Navidrome recommendation playlist",
+                icon = Icons.Default.PlaylistAdd,
+                iconTint = AccentEmerald,
+                checked = saveToPlaylistEnabled,
+                onCheckedChange = {
+                    saveToPlaylistEnabled = it
+                    preferencesManager.setSaveToPlaylistEnabled(it)
+                    SmartAutoplayManager.setSaveToPlaylistEnabled(it)
                 }
-                Switch(
-                    checked = saveToPlaylistEnabled,
-                    onCheckedChange = {
-                        saveToPlaylistEnabled = it
-                        preferencesManager.setSaveToPlaylistEnabled(it)
-                        SmartAutoplayManager.setSaveToPlaylistEnabled(it)
-                    }
-                )
-            }
+            )
         }
 
-        // Account & Logout
-        Button(
-            onClick = onLogout,
-            colors = ButtonDefaults.buttonColors(containerColor = AccentRose),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-        ) {
-            Icon(Icons.Default.ExitToApp, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Sign Out", fontWeight = FontWeight.SemiBold)
+        SettingsSectionTitle(
+            title = "ACCOUNT",
+            subtitle = "Manage this device session",
+            icon = Icons.Default.ExitToApp,
+            accent = AccentRose
+        )
+        SettingsGroup {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onLogout).padding(horizontal = 18.dp, vertical = 17.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(AccentRose.copy(alpha = 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.ExitToApp, contentDescription = null, tint = AccentRose)
+                }
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Sign out", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Disconnect this account from NaviPK", color = TextSecondary, fontSize = 12.sp)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
+            }
         }
 
         Text(
-            text = "sk music player • Powered by Navidrome & YouTube Music Autoplay",
+            "NaviPK  ·  Powered by Navidrome and YouTube Music Autoplay",
             fontSize = 11.sp,
             color = TextMuted,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun SettingsSectionTitle(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+        Box(
+            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(accent.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.25.sp)
+            Text(subtitle, color = TextSecondary, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(SurfaceDark)
+            .border(1.dp, SkCardBorder, RoundedCornerShape(24.dp)),
+        content = content
+    )
+}
+
+@Composable
+private fun SettingsRowDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 72.dp, end = 18.dp),
+        color = SkCardBorder,
+        thickness = 1.dp
+    )
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    iconTint: Color,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(iconTint.copy(alpha = 0.13f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = TextSecondary, fontSize = 12.sp, lineHeight = 17.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = NearBlack,
+                checkedTrackColor = AccentBlue,
+                checkedBorderColor = AccentBlue,
+                uncheckedThumbColor = TextSecondary,
+                uncheckedTrackColor = CardDark,
+                uncheckedBorderColor = SkCardBorderStrong
+            )
         )
     }
 }
