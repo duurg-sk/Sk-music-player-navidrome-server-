@@ -8,7 +8,7 @@ on:
     branches: [ main, master, fix/android-smart-autoplay-refill, fix/navidrome-listenbrainz-scrobbling, 'phase2/**', 'redesign/**' ]
 
 concurrency:
-  group: android-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: android-ci-${{ github.event.pull_request.head.ref || github.ref_name }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
