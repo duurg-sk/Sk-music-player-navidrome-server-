@@ -10,26 +10,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val NaviPKShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 private val SkDarkScheme: ColorScheme = darkColorScheme(
     primary = AccentBlue,
-    onPrimary = Color.White,
+    onPrimary = NearBlack,
     primaryContainer = AccentBlueDark,
     onPrimaryContainer = Color.White,
     secondary = AccentIndigo,
-    onSecondary = Color.White,
+    onSecondary = NearBlack,
     secondaryContainer = SurfaceVariantDark,
-    onSecondaryContainer = Color.White,
+    onSecondaryContainer = TextPrimary,
     tertiary = AccentPurple,
     onTertiary = Color.White,
     background = NearBlack,
     onBackground = TextPrimary,
-    surface = NearBlack,
+    surface = SurfaceDark,
     onSurface = TextPrimary,
     surfaceVariant = SurfaceVariantDark,
     onSurfaceVariant = TextSecondary,
@@ -37,7 +38,7 @@ private val SkDarkScheme: ColorScheme = darkColorScheme(
     surfaceContainerLow = SkNavBg,
     surfaceContainer = SurfaceDark,
     surfaceContainerHigh = CardDark,
-    surfaceContainerHighest = Color(0xFF1E1E2B),
+    surfaceContainerHighest = Color(0xFF263329),
     outline = SkCardBorderStrong,
     outlineVariant = SkCardBorder,
     error = AccentRose,
