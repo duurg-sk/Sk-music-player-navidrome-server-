@@ -21,7 +21,8 @@ object PhaseTwoManager {
         val currentIndex: Int,
         val positionMs: Long,
         val repeatMode: Int,
-        val shuffled: Boolean
+        val shuffled: Boolean,
+        val wasPlaying: Boolean = false
     )
     data class SleepTimer(val deadlineMillis: Long, val endOfTrack: Boolean)
 
