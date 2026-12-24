@@ -773,18 +773,28 @@ object PlayerManager {
         val snapshot = PhaseTwoManager.getQueue() ?: return
         if (snapshot.songs.isEmpty()) return
         val index = snapshot.currentIndex.coerceIn(0, snapshot.songs.lastIndex)
-        val items = snapshot.songs.map { buildMediaItem(it) }
-        controller.setMediaItems(items, index, snapshot.positionMs.coerceAtLeast(0L))
-        controller.repeatMode = snapshot.repeatMode
-        controller.prepare()
-        _state.value = _state.value.copy(
-            queue = snapshot.songs,
-            currentIndex = index,
-            currentSong = snapshot.songs[index],
-            repeatMode = snapshot.repeatMode,
-            isShuffled = snapshot.shuffled,
-            isPlaying = false
-        )
+        scope.launch {
+            // Resolve the current YouTube item and a few upcoming items before rebuilding
+            // the timeline; otherwise their saved MediaItems would contain empty URIs.
+            snapshot.songs.filterIndexed { itemIndex, song ->
+                song.isYoutube && itemIndex in index..(index + 3).coerceAtMost(snapshot.songs.lastIndex)
+            }.map { song ->
+                async(Dispatchers.IO) { runCatching { YoutubeClient.getStreamUrl(song.youtubeId) } }
+            }.awaitAll()
+            if (mediaController !== controller || controller.mediaItemCount > 0) return@launch
+            val items = snapshot.songs.map { buildMediaItem(it) }
+            controller.setMediaItems(items, index, snapshot.positionMs.coerceAtLeast(0L))
+            controller.repeatMode = snapshot.repeatMode
+            controller.prepare()
+            _state.value = _state.value.copy(
+                queue = snapshot.songs,
+                currentIndex = index,
+                currentSong = snapshot.songs[index],
+                repeatMode = snapshot.repeatMode,
+                isShuffled = snapshot.shuffled,
+                isPlaying = false
+            )
+        }
     }
 
     fun pauseForSleepTimer() {
