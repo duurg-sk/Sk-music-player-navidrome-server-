@@ -63,6 +63,8 @@ object CacheManager {
     private val activeCalls = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
     private val _downloadProgress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
     val downloadProgress: StateFlow<Map<String, DownloadProgress>> = _downloadProgress.asStateFlow()
+    private val _downloadTasks = MutableStateFlow<Map<String, Song>>(emptyMap())
+    val downloadTasks: StateFlow<Map<String, Song>> = _downloadTasks.asStateFlow()
     @Volatile private var maxCacheSizeBytes: Long = 1024L * 1024L * 1024L
     @Volatile private var currentlyPlayingSongId: String? = null
 
@@ -172,8 +174,10 @@ object CacheManager {
             job.cancel()
             return
         }
+        _downloadTasks.value = _downloadTasks.value + (song.id to song)
         job.invokeOnCompletion {
             activeDownloads.remove(song.id, job)
+            _downloadTasks.value = _downloadTasks.value - song.id
             if (_downloadStates.value[song.id] != DownloadState.DOWNLOADING) {
                 _downloadProgress.value = _downloadProgress.value - song.id
             }
@@ -187,6 +191,7 @@ object CacheManager {
         _downloadStates.value = _downloadStates.value - songId
         _downloadErrors.value = _downloadErrors.value - songId
         _downloadProgress.value = _downloadProgress.value - songId
+        _downloadTasks.value = _downloadTasks.value - songId
     }
 
     fun retryDownload(song: Song) {
