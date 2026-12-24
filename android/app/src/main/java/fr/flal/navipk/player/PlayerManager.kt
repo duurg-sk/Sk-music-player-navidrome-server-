@@ -57,6 +57,7 @@ object PlayerManager {
 
     private var originalQueue: List<Song> = emptyList()
     @Volatile private var isSwitchingMediaQueue = false
+    @Volatile private var mediaQueueSwitchGeneration = 0
     private val automaticRetryAttempts = mutableMapOf<String, Int>()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     @Volatile private var autoplayMonitorStarted = false
@@ -842,6 +843,7 @@ object PlayerManager {
         val snapshot = PhaseTwoManager.getMediaQueueSnapshot(queueId) ?: return
         if (snapshot.songs.isEmpty()) return
         val index = snapshot.currentIndex.coerceIn(0, snapshot.songs.lastIndex)
+        val switchGeneration = ++mediaQueueSwitchGeneration
         scope.launch {
             persistQueueSnapshot()
             isSwitchingMediaQueue = true
@@ -851,7 +853,7 @@ object PlayerManager {
                 }.map { queuedSong ->
                     async(Dispatchers.IO) { runCatching { YoutubeClient.getStreamUrl(queuedSong.youtubeId) } }
                 }.awaitAll()
-                if (mediaController !== controller) return@launch
+                if (mediaController !== controller || switchGeneration != mediaQueueSwitchGeneration) return@launch
                 val items = snapshot.songs.map { buildMediaItem(it) }
                 controller.setMediaItems(items, index, snapshot.positionMs.coerceAtLeast(0L))
                 controller.repeatMode = snapshot.repeatMode
@@ -880,8 +882,10 @@ object PlayerManager {
                     playbackError = "Couldn't restore this queue. ${error.localizedMessage ?: "Try again."}"
                 )
             } finally {
-                isSwitchingMediaQueue = false
-                persistQueueSnapshot()
+                if (switchGeneration == mediaQueueSwitchGeneration) {
+                    isSwitchingMediaQueue = false
+                    persistQueueSnapshot()
+                }
             }
         }
     }
