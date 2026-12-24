@@ -79,10 +79,15 @@ object CacheManager {
                 synchronized(index) {
                     index.clear()
                     loaded.forEach { (id, entry) ->
-                        // Gson leaves newly added primitive fields at zero when loading old files.
-                        index[id] = if (entry.lastAccessedAt <= 0L) {
-                            entry.copy(lastAccessedAt = entry.cachedAt)
-                        } else entry
+                        // Discard stale index records: otherwise the player marks a missing
+                        // audio file as downloaded and disables the Download button.
+                        val cachedFile = File(cacheDir, entry.fileName)
+                        if (cachedFile.exists() && cachedFile.length() > 0L) {
+                            // Gson leaves newly added primitive fields at zero when loading old files.
+                            index[id] = if (entry.lastAccessedAt <= 0L) {
+                                entry.copy(lastAccessedAt = entry.cachedAt)
+                            } else entry
+                        }
                     }
                 }
             } catch (_: Exception) {

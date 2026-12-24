@@ -50,17 +50,32 @@ fun ArtistsScreen(
             android.util.Log.w("ArtistsScreen", "getArtists failed; trying search3 artist index", e)
         }
 
-        // Some Subsonic-compatible servers expose artists through search3 even
-        // when getArtists returns an empty or missing index.
+        // Empty-query search3 artist results are unreliable across Subsonic servers.
+        // Build the artist index from the paginated song catalogue instead.
         if (artists.isEmpty()) {
             try {
-                val fallback = api.search3(query = "", artistCount = 500, albumCount = 0, songCount = 0)
-                artists = fallback.subsonicResponse.searchResult3?.artist
-                    .orEmpty()
-                    .distinctBy { it.id }
+                val allSongs = mutableListOf<fr.flal.navipk.api.Song>()
+                var offset = 0
+                var hasMore = true
+                while (hasMore && offset < 10000) {
+                    val page = api.search3(
+                        query = "",
+                        artistCount = 0,
+                        albumCount = 0,
+                        songCount = 500,
+                        songOffset = offset
+                    ).subsonicResponse.searchResult3?.song.orEmpty()
+                    allSongs.addAll(page)
+                    offset += page.size
+                    hasMore = page.size == 500
+                }
+                artists = allSongs.mapNotNull { song ->
+                    val name = song.artist?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    Artist(id = song.artistId?.takeIf { it.isNotBlank() } ?: "name:$name", name = name)
+                }.distinctBy { it.name.lowercase() }.sortedBy { it.name.lowercase() }
             } catch (e: Exception) {
-                loadError = e.localizedMessage ?: "Could not load artists from your server."
-                android.util.Log.e("ArtistsScreen", "Artist fallback failed", e)
+                loadError = e.localizedMessage ?: "Could not load artists from your song catalogue."
+                android.util.Log.e("ArtistsScreen", "Song-catalogue artist fallback failed", e)
             }
         }
         if (artists.isEmpty() && loadError == null) {

@@ -42,15 +42,19 @@ fun CachedArtworkImage(
     cacheKey: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop
+    contentScale: androidx.compose.ui.layout.ContentScale = androidx.compose.ui.layout.ContentScale.Crop,
+    fallbackImageUrl: String? = null
 ) {
     val context = LocalContext.current
-    val request = androidx.compose.runtime.remember(imageUrl, cacheKey, context) {
-        imageUrl?.let {
+    var activeUrl by androidx.compose.runtime.remember(imageUrl, fallbackImageUrl) {
+        androidx.compose.runtime.mutableStateOf(imageUrl)
+    }
+    val request = androidx.compose.runtime.remember(activeUrl, cacheKey, context) {
+        activeUrl?.let { url ->
             ImageRequest.Builder(context)
-                .data(it)
-                .memoryCacheKey(cacheKey)
-                .diskCacheKey(cacheKey)
+                .data(url)
+                .memoryCacheKey("$cacheKey:$url")
+                .diskCacheKey("$cacheKey:$url")
                 .crossfade(180)
                 .build()
         }
@@ -59,7 +63,12 @@ fun CachedArtworkImage(
         model = request,
         contentDescription = contentDescription,
         modifier = modifier,
-        contentScale = contentScale
+        contentScale = contentScale,
+        onError = {
+            if (fallbackImageUrl != null && activeUrl != fallbackImageUrl) {
+                activeUrl = fallbackImageUrl
+            }
+        }
     )
 }
 

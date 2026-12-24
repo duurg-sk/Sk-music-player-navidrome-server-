@@ -40,12 +40,25 @@ fun ArtistDetailScreen(
 
     LaunchedEffect(artistId) {
         try {
-            val response = SubsonicClient.getApi().getArtist(artistId)
-            response.subsonicResponse.artist?.let {
-                artistName = it.name
-                albums = it.album ?: emptyList()
+            val api = SubsonicClient.getApi()
+            if (artistId.startsWith("name:")) {
+                artistName = artistId.removePrefix("name:")
+                albums = api.search3(
+                    query = artistName,
+                    artistCount = 0,
+                    albumCount = 500,
+                    songCount = 0
+                ).subsonicResponse.searchResult3?.album.orEmpty()
+                    .filter { it.artist.equals(artistName, ignoreCase = true) }
+            } else {
+                val response = api.getArtist(artistId)
+                response.subsonicResponse.artist?.let {
+                    artistName = it.name
+                    albums = it.album ?: emptyList()
+                }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.e("ArtistDetailScreen", "Could not load artist $artistId", e)
         } finally {
             isLoading = false
         }
