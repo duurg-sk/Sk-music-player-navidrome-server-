@@ -60,7 +60,7 @@ fun LyricsPanel(song: Song?, positionMs: Long) {
                 val fallback = withContext(Dispatchers.IO) {
                     SubsonicClient.getApi().getLyrics(artist = current.artist, title = current.title).subsonicResponse
                 }
-                val plain = fallback.lyricsList?.lyrics?.value.orEmpty()
+                val plain = fallback.lyrics?.value.orEmpty()
                 lines = LrcParser.parse(plain).ifEmpty {
                     plain.lineSequence().map { LyricLine(0L, it) }.filter { it.text.isNotBlank() }.toList()
                 }
