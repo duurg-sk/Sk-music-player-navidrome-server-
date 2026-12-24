@@ -312,7 +312,7 @@ fun PlaylistsScreen(
                     items(playlists) { playlist ->
                         ListItem(
                             colors = ListItemDefaults.colors(
-                                containerColor = Color(0xFF12121A),
+                                containerColor = CardDark,
                                 headlineColor = TextPrimary,
                                 supportingColor = TextSecondary
                             ),
@@ -349,7 +349,7 @@ fun PlaylistsScreen(
                     items(ytPlaylists, key = { it.id }) { playlist ->
                         ListItem(
                             colors = ListItemDefaults.colors(
-                                containerColor = Color(0xFF12121A),
+                                containerColor = CardDark,
                                 headlineColor = TextPrimary,
                                 supportingColor = TextSecondary
                             ),
