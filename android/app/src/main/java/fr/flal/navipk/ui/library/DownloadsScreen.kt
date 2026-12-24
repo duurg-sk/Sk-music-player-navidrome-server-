@@ -184,7 +184,7 @@ fun DownloadsScreen(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Active downloads", color = AccentBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Download activity", color = AccentBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     activeDownloads.values.forEach { song ->
                         val progress = downloadProgress[song.id]
                         val failed = downloadStates[song.id] == fr.flal.navipk.data.DownloadState.ERROR
