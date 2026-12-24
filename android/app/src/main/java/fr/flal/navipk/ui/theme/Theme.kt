@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
@@ -48,8 +49,10 @@ private val SkDarkScheme: ColorScheme = darkColorScheme(
 @Composable
 fun NaviPKTheme(
     seedColor: Color? = null,
+    accentPreset: String = "lime",
     content: @Composable () -> Unit
 ) {
+    SideEffect { AccentPalette.apply(accentPreset) }
     MaterialTheme(
         colorScheme = SkDarkScheme,
         typography = NaviPKTypography,
