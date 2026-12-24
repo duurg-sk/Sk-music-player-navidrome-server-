@@ -96,10 +96,9 @@ fun SkTopBar(
             ) {
                 if (showBack && onBack != null) {
                     Surface(
-                        onClick = onBack,
                         shape = CircleShape,
                         color = SurfaceVariantDark,
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(42.dp).clickable(onClick = onBack)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
@@ -142,10 +141,9 @@ fun SkTopBar(
 
                 if (onOpenSearch != null) {
                     Surface(
-                        onClick = onOpenSearch,
                         shape = CircleShape,
                         color = SurfaceVariantDark,
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(42.dp).clickable(onClick = onOpenSearch)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.Search, contentDescription = "Search", tint = AccentBlue, modifier = Modifier.size(21.dp))
@@ -155,10 +153,9 @@ fun SkTopBar(
                 }
                 if (onOpenSettings != null) {
                     Surface(
-                        onClick = onOpenSettings,
                         shape = CircleShape,
                         color = SurfaceVariantDark,
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(42.dp).clickable(onClick = onOpenSettings)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextPrimary, modifier = Modifier.size(20.dp))
