@@ -56,6 +56,7 @@ object PlayerManager {
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     private var originalQueue: List<Song> = emptyList()
+    @Volatile private var isSwitchingMediaQueue = false
     private val automaticRetryAttempts = mutableMapOf<String, Int>()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     @Volatile private var autoplayMonitorStarted = false
@@ -786,6 +787,7 @@ object PlayerManager {
     }
 
     private fun persistQueueSnapshot() {
+        if (isSwitchingMediaQueue) return
         val controller = mediaController ?: return
         val queue = _state.value.queue
         if (queue.isEmpty()) return
@@ -841,6 +843,8 @@ object PlayerManager {
         if (snapshot.songs.isEmpty()) return
         val index = snapshot.currentIndex.coerceIn(0, snapshot.songs.lastIndex)
         scope.launch {
+            persistQueueSnapshot()
+            isSwitchingMediaQueue = true
             try {
                 snapshot.songs.filterIndexed { itemIndex, queuedSong ->
                     queuedSong.isYoutube && itemIndex in index..(index + 3).coerceAtMost(snapshot.songs.lastIndex)
@@ -868,7 +872,6 @@ object PlayerManager {
                 if (snapshot.wasPlaying) controller.play() else controller.pause()
                 PhaseTwoManager.activateMediaQueue(queueId)
                 preResolveUpcoming(index)
-                persistQueueSnapshot()
             } catch (error: Exception) {
                 Log.e("PlayerManager", "Could not switch media queue $queueId", error)
                 _state.value = _state.value.copy(
@@ -876,6 +879,9 @@ object PlayerManager {
                     isBuffering = false,
                     playbackError = "Couldn't restore this queue. ${error.localizedMessage ?: "Try again."}"
                 )
+            } finally {
+                isSwitchingMediaQueue = false
+                persistQueueSnapshot()
             }
         }
     }
