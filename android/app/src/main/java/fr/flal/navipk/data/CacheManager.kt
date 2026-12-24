@@ -304,6 +304,7 @@ object CacheManager {
                 if (!synchronized(index) { index.containsKey(song.id) }) targetFile?.delete()
                 throw e
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 tempFile?.delete()
                 if (!synchronized(index) { index.containsKey(song.id) }) targetFile?.delete()
                 android.util.Log.e("CacheManager", "Download failed for ${song.title} (${song.id})", e)
