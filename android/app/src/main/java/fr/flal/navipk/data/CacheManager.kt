@@ -284,10 +284,12 @@ object CacheManager {
                             ?: throw IllegalStateException("YouTube took too long to refresh the download URL.")
                         downloadFrom(refreshed.url)
                     }
+                    currentCoroutineContext().ensureActive()
                     if (!temp.exists() || temp.length() < 1024L) throw IllegalStateException("The response is too small to be a valid audio file.")
                     if (song.isYoutube) validateYoutubeAudioFile(temp, expectedMime)
                     if (target.exists() && !target.delete()) throw IllegalStateException("Could not replace the existing cached file")
                     if (!temp.renameTo(target)) throw IllegalStateException("Could not finalize the downloaded audio file")
+                    currentCoroutineContext().ensureActive()
                 }
 
                 val now = System.currentTimeMillis()
