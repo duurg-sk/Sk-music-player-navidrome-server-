@@ -23,7 +23,8 @@ data class SubsonicResponseBody(
     val playlist: PlaylistWithSongs? = null,
     val similarSongs2: SimilarSongs2? = null,
     val song: Song? = null,
-    val lyricsList: LyricsContainer? = null
+    val lyricsList: LyricsContainer? = null,
+    val lyrics: LegacyLyrics? = null
 )
 
 data class SubsonicError(
