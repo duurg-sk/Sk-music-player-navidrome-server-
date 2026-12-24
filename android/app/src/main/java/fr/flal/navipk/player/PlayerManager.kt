@@ -371,10 +371,18 @@ object PlayerManager {
                     CacheManager.getPlaybackUri(song.id)
                 }
                 if (uri.isBlank()) throw IllegalStateException("The audio source returned an empty stream URL.")
-                val index = controller.currentMediaItemIndex.takeIf { it >= 0 } ?: 0
-                val currentItem = controller.currentMediaItem ?: buildMediaItem(song)
-                controller.replaceMediaItem(index, currentItem.buildUpon().setUri(uri).build())
-                controller.seekTo(index, controller.currentPosition.coerceAtLeast(0L))
+                val queue = _state.value.queue.ifEmpty { listOf(song) }
+                val index = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+                val resumePosition = if (controller.currentMediaItem?.mediaId == song.id) {
+                    controller.currentPosition.coerceAtLeast(0L)
+                } else 0L
+                val mediaItems = queue.map { queuedSong ->
+                    val item = buildMediaItem(queuedSong)
+                    if (queuedSong.id == song.id) item.buildUpon().setUri(uri).build() else item
+                }
+                // Rebuild the timeline as well as the stream URL. The initial YouTube
+                // extraction may have failed before the new queue was ever installed.
+                controller.setMediaItems(mediaItems, index, resumePosition)
                 controller.prepare()
                 controller.play()
                 _state.value = _state.value.copy(playbackError = null, isRetryingPlayback = false)

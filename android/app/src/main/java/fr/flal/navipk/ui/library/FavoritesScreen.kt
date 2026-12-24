@@ -40,9 +40,9 @@ fun FavoritesScreen(
 ) {
     var artists by remember { mutableStateOf<List<Artist>>(emptyList()) }
     var albums by remember { mutableStateOf<List<Album>>(emptyList()) }
-    var songs by remember { mutableStateOf<List<Song>>(emptyList())
-    var heartSongs by remember { mutableStateOf<List<Song>>(emptyList())
-    var loadError by remember { mutableStateOf<String?>(null) } }
+    var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var heartSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     val ytFavorites by YouTubeLibraryManager.favorites.collectAsState()
     var isResolvingUrls by remember { mutableStateOf(false) }
