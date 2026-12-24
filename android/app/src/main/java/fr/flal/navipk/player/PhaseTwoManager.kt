@@ -22,7 +22,8 @@ object PhaseTwoManager {
         val positionMs: Long,
         val repeatMode: Int,
         val shuffled: Boolean,
-        val wasPlaying: Boolean = false
+        val wasPlaying: Boolean = false,
+        val originalQueue: List<Song> = emptyList()
     )
     data class SleepTimer(val deadlineMillis: Long, val endOfTrack: Boolean)
 
