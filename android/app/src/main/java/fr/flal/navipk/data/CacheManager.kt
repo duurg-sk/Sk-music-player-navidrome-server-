@@ -161,15 +161,19 @@ object CacheManager {
 
     /** Starts a download independently of any UI/composition lifecycle. */
     fun enqueueDownload(song: Song) {
-        if (song.isYoutube || song.id in activeDownloads) return
-        val job = downloadScope.launch { downloadSong(song) }
-        activeDownloads[song.id] = job
+        if (song.isYoutube) return
+        val job = downloadScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { downloadSong(song) }
+        if (activeDownloads.putIfAbsent(song.id, job) != null) {
+            job.cancel()
+            return
+        }
         job.invokeOnCompletion {
             activeDownloads.remove(song.id, job)
             if (_downloadStates.value[song.id] != DownloadState.DOWNLOADING) {
                 _downloadProgress.value = _downloadProgress.value - song.id
             }
         }
+        job.start()
     }
 
     fun cancelDownload(songId: String) {
@@ -189,9 +193,7 @@ object CacheManager {
 
     /** Queues only Navidrome downloads; YouTube downloads are intentionally unsupported. */
     fun enqueueDownloads(songs: List<Song>) {
-        val downloadableSongs = songs.filterNot { it.isYoutube }
-        if (downloadableSongs.isEmpty()) return
-        downloadScope.launch { downloadSongs(downloadableSongs) }
+        songs.filterNot { it.isYoutube }.forEach(::enqueueDownload)
     }
 
     suspend fun downloadSong(song: Song) {
