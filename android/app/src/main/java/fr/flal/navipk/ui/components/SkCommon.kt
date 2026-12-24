@@ -122,7 +122,7 @@ fun SkTopBar(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        if (title.equals("sk music player", ignoreCase = true)) "YOUR MUSIC SPACE" else "SK MUSIC PLAYER",
+                        if (title.equals("Listen Now", ignoreCase = true)) "YOUR MUSIC SPACE" else "SK MUSIC PLAYER",
                         color = AccentBlue,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
