@@ -1,6 +1,7 @@
 package fr.flal.navipk.ui.player
 
 import android.os.Build
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -474,6 +476,14 @@ private fun NowPlayingContent(
         // Action bar
         val cachedSongIds by CacheManager.cachedSongIds.collectAsState()
         val downloadStates by CacheManager.downloadStates.collectAsState()
+        val downloadErrors by CacheManager.downloadErrors.collectAsState()
+        val context = LocalContext.current
+        LaunchedEffect(song?.id, downloadErrors[song?.id]) {
+            val error = song?.id?.let { downloadErrors[it] }
+            if (!error.isNullOrBlank()) {
+                Toast.makeText(context, "Download failed: $error", Toast.LENGTH_LONG).show()
+            }
+        }
         val isDownloaded = song != null && (song.id in cachedSongIds || downloadStates[song.id] == DownloadState.DONE)
         val isDownloading = song != null && downloadStates[song.id] == DownloadState.DOWNLOADING
 

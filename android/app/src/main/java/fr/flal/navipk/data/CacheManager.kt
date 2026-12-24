@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -52,10 +53,13 @@ object CacheManager {
 
     private val _downloadStates = MutableStateFlow<Map<String, DownloadState>>(emptyMap())
     val downloadStates: StateFlow<Map<String, DownloadState>> = _downloadStates.asStateFlow()
+    private val _downloadErrors = MutableStateFlow<Map<String, String>>(emptyMap())
+    val downloadErrors: StateFlow<Map<String, String>> = _downloadErrors.asStateFlow()
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
+        .callTimeout(10, TimeUnit.MINUTES)
         .build()
 
     fun init(context: Context, maxCacheSizeMb: Int = 1024) {
@@ -133,6 +137,7 @@ object CacheManager {
     suspend fun downloadSong(song: Song) {
         downloadMutex.withLock {
             if (synchronized(index) { index.containsKey(song.id) }) return
+            _downloadErrors.value = _downloadErrors.value - song.id
             _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DOWNLOADING)
 
             var targetFile: File? = null
@@ -140,7 +145,9 @@ object CacheManager {
             try {
                 // Resolve a fresh signed CDN URL for YouTube; Navidrome uses its authenticated stream endpoint.
                 val url = if (song.isYoutube) {
-                    YoutubeClient.getStreamUrl(song.youtubeId, forceRefresh = true)
+                    withTimeoutOrNull(90_000L) {
+                        YoutubeClient.getStreamUrl(song.youtubeId, forceRefresh = true)
+                    } ?: throw IllegalStateException("YouTube took too long to prepare this download. Please retry.")
                 } else {
                     SubsonicClient.getStreamUrl(song.id)
                 }
@@ -208,11 +215,13 @@ object CacheManager {
                 synchronized(index) { index[song.id] = entry }
                 saveIndex()
                 _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DONE)
+                _downloadErrors.value = _downloadErrors.value - song.id
                 enforceCacheLimit()
             } catch (e: Exception) {
                 tempFile?.delete()
                 if (!synchronized(index) { index.containsKey(song.id) }) targetFile?.delete()
                 android.util.Log.e("CacheManager", "Download failed for ${song.title} (${song.id})", e)
+                _downloadErrors.value = _downloadErrors.value + (song.id to (e.message ?: e.javaClass.simpleName))
                 _downloadStates.value = _downloadStates.value + (song.id to DownloadState.ERROR)
             }
         }
