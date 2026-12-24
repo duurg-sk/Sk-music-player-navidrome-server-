@@ -109,7 +109,7 @@ fun AlbumsScreen(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(22.dp))
                         .background(Brush.linearGradient(listOf(AccentIndigo, AccentPurple))),
                     contentAlignment = Alignment.Center
                 ) {
@@ -157,7 +157,7 @@ fun AlbumsScreen(
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(22.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedContainerColor = SurfaceVariantDark,
                 unfocusedContainerColor = SurfaceVariantDark,
