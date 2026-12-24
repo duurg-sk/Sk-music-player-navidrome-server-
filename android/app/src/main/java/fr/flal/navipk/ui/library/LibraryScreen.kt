@@ -521,7 +521,7 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
-                                        .background(Color(0xFF12121A))
+                                        .background(CardDark)
                                         .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                                         .padding(6.dp)
                                 ) {
@@ -547,7 +547,7 @@ fun LibraryScreen(
                                                 modifier = Modifier
                                                     .size(40.dp)
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color(0xFF1F1F2B)),
+                                                    .background(SurfaceVariantDark),
                                                 contentScale = ContentScale.Crop
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
@@ -803,7 +803,7 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF14141C))
+            .background(SurfaceVariantDark)
             .border(1.dp, SkCardBorder, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(10.dp)
@@ -813,7 +813,7 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF1E1E28))
+                .background(CardDark)
         ) {
             AsyncImage(
                 model = album.coverArt?.let { SubsonicClient.getCoverArtUrl(it, 300) },
