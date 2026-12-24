@@ -25,7 +25,17 @@ object PhaseTwoManager {
         val wasPlaying: Boolean = false,
         val originalQueue: List<Song>? = null
     )
-    data class SleepTimer(val deadlineMillis: Long, val endOfTrack: Boolean)
+    data class SleepTimer(
+        val deadlineMillis: Long,
+        val endOfTrack: Boolean,
+        val remainingTracks: Int? = null
+    )
+    data class SavedMediaQueue(
+        val id: String,
+        val name: String,
+        val snapshot: QueueSnapshot,
+        val updatedAt: Long
+    )
 
     private val gson = Gson()
     private lateinit var preferences: android.content.SharedPreferences
@@ -33,12 +43,23 @@ object PhaseTwoManager {
     private var timerJob: Job? = null
     private val _sleepTimer = MutableStateFlow<SleepTimer?>(null)
     val sleepTimer: StateFlow<SleepTimer?> = _sleepTimer.asStateFlow()
+    private val _mediaQueues = MutableStateFlow<List<SavedMediaQueue>>(emptyList())
+    val mediaQueues: StateFlow<List<SavedMediaQueue>> = _mediaQueues.asStateFlow()
+    private val _activeMediaQueueId = MutableStateFlow<String?>(null)
+    val activeMediaQueueId: StateFlow<String?> = _activeMediaQueueId.asStateFlow()
 
     fun init(context: Context) {
         if (::preferences.isInitialized) return
         preferences = context.applicationContext.getSharedPreferences("phase_two_player", Context.MODE_PRIVATE)
         val timerJson = preferences.getString("sleep_timer", null)
         _sleepTimer.value = timerJson?.let { runCatching { gson.fromJson(it, SleepTimer::class.java) }.getOrNull() }
+        val queueType = object : TypeToken<List<SavedMediaQueue>>() {}.type
+        _mediaQueues.value = runCatching {
+            gson.fromJson<List<SavedMediaQueue>>(preferences.getString("media_queues", "[]"), queueType) ?: emptyList()
+        }.getOrDefault(emptyList()).sortedByDescending { it.updatedAt }.take(15)
+        _activeMediaQueueId.value = preferences.getString("active_media_queue_id", null)
+            ?.takeIf { id -> _mediaQueues.value.any { it.id == id } }
+            ?: _mediaQueues.value.firstOrNull()?.id
         _sleepTimer.value?.let { timer ->
             if (!timer.endOfTrack && timer.deadlineMillis <= System.currentTimeMillis()) clearSleepTimer()
             else if (!timer.endOfTrack) startTimer(timer)
@@ -65,7 +86,66 @@ object PhaseTwoManager {
     }
 
     fun saveQueue(snapshot: QueueSnapshot) {
-        if (::preferences.isInitialized) preferences.edit().putString("queue", gson.toJson(snapshot)).apply()
+        if (!::preferences.isInitialized) return
+        preferences.edit().putString("queue", gson.toJson(snapshot)).apply()
+        val activeId = _activeMediaQueueId.value
+        val existing = _mediaQueues.value.firstOrNull { it.id == activeId }
+        if (existing == null) {
+            startNewMediaQueue(snapshot, defaultQueueName(snapshot))
+        } else {
+            _mediaQueues.value = (_mediaQueues.value.filterNot { it.id == existing.id } +
+                existing.copy(snapshot = snapshot, updatedAt = System.currentTimeMillis()))
+                .sortedByDescending { it.updatedAt }.take(15)
+            persistMediaQueues()
+        }
+    }
+
+    fun startNewMediaQueue(snapshot: QueueSnapshot, name: String = defaultQueueName(snapshot)): String {
+        val id = java.util.UUID.randomUUID().toString()
+        val cleanName = name.trim().ifBlank { "Queue ${_mediaQueues.value.size + 1}" }
+        _mediaQueues.value = (listOf(SavedMediaQueue(id, cleanName, snapshot, System.currentTimeMillis())) + _mediaQueues.value)
+            .take(15)
+        _activeMediaQueueId.value = id
+        persistMediaQueues()
+        return id
+    }
+
+    fun activateMediaQueue(id: String): QueueSnapshot? {
+        val queue = _mediaQueues.value.firstOrNull { it.id == id } ?: return null
+        _activeMediaQueueId.value = id
+        persistMediaQueues()
+        return queue.snapshot
+    }
+
+    fun renameMediaQueue(id: String, name: String) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
+        _mediaQueues.value = _mediaQueues.value.map { if (it.id == id) it.copy(name = cleanName) else it }
+        persistMediaQueues()
+    }
+
+    fun deleteMediaQueue(id: String) {
+        if (_activeMediaQueueId.value == id) return
+        _mediaQueues.value = _mediaQueues.value.filterNot { it.id == id }
+        persistMediaQueues()
+    }
+
+    fun getActiveQueueSnapshot(): QueueSnapshot? =
+        _mediaQueues.value.firstOrNull { it.id == _activeMediaQueueId.value }?.snapshot ?: getQueue()
+
+    private fun defaultQueueName(snapshot: QueueSnapshot): String {
+        val current = snapshot.songs.getOrNull(snapshot.currentIndex)
+        return current?.album?.takeIf { it.isNotBlank() }
+            ?: current?.artist?.takeIf { it.isNotBlank() }?.let { "$it mix" }
+            ?: "Music queue"
+    }
+
+    private fun persistMediaQueues() {
+        if (!::preferences.isInitialized) return
+        preferences.edit()
+            .putString("media_queues", gson.toJson(_mediaQueues.value))
+            .putString("active_media_queue_id", _activeMediaQueueId.value)
+            .apply()
     }
 
     fun getQueue(): QueueSnapshot? {
@@ -81,6 +161,14 @@ object PhaseTwoManager {
         startTimer(timer)
     }
 
+    fun setSleepAfterTracks(tracks: Int) {
+        require(tracks > 0)
+        timerJob?.cancel()
+        val timer = SleepTimer(0L, false, tracks)
+        _sleepTimer.value = timer
+        preferences.edit().putString("sleep_timer", gson.toJson(timer)).apply()
+    }
+
     fun setSleepAtEndOfTrack() {
         val timer = SleepTimer(0L, true)
         _sleepTimer.value = timer
@@ -89,11 +177,21 @@ object PhaseTwoManager {
     }
 
     fun onTrackEnded(): Boolean {
-        if (_sleepTimer.value?.endOfTrack == true) {
+        val timer = _sleepTimer.value ?: return false
+        if (timer.endOfTrack) {
             PlayerManager.pauseForSleepTimer()
             clearSleepTimer()
             return true
         }
+        val remaining = timer.remainingTracks ?: return false
+        if (remaining <= 1) {
+            PlayerManager.pauseForSleepTimer()
+            clearSleepTimer()
+            return true
+        }
+        val updated = timer.copy(remainingTracks = remaining - 1)
+        _sleepTimer.value = updated
+        if (::preferences.isInitialized) preferences.edit().putString("sleep_timer", gson.toJson(updated)).apply()
         return false
     }
 
