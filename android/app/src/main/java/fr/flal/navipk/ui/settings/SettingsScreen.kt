@@ -94,7 +94,7 @@ fun SettingsScreen(
                     Spacer(Modifier.width(13.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text("sk Music Cloud Server", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Connected as \${preferencesManager.getUsername()}", color = TextSecondary, fontSize = 12.sp)
+                        Text("Connected as ${preferencesManager.getUsername()}", color = TextSecondary, fontSize = 12.sp)
                     }
                     Icon(Icons.Default.CheckCircle, contentDescription = "Configured", tint = AccentEmerald, modifier = Modifier.size(19.dp))
                 }
@@ -110,14 +110,15 @@ fun SettingsScreen(
                                 val elapsed = System.currentTimeMillis() - start
                                 if (res.subsonicResponse.status == "ok") {
                                     testSuccess = true
-                                    testResult = "Connected · \${elapsed} ms · Subsonic v\${res.subsonicResponse.version}"
+                                    testResult = "Connected · ${elapsed} ms · Subsonic v${res.subsonicResponse.version}"
                                 } else {
                                     testSuccess = false
-                                    testResult = "Server error: \${res.subsonicResponse.error?.message}"
+                                    testResult = "Server error: ${res.subsonicResponse.error?.message}"
                                 }
                             } catch (e: Exception) {
                                 testSuccess = false
-                                testResult = "Connection failed: \${e.localizedMessage ?: "Unknown error"}"
+                                val detail = e.localizedMessage ?: "Unknown error"
+                                testResult = "Connection failed: $detail"
                             } finally {
                                 isTestingConnection = false
                             }
