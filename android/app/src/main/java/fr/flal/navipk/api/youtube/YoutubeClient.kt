@@ -52,7 +52,7 @@ object YoutubeClient {
                 }
         } catch (e: Exception) {
             Log.e(TAG, "Search failed for '$query'", e)
-            emptyList()
+            throw e
         }
     }
 

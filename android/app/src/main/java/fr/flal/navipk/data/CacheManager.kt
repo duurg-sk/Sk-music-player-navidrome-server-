@@ -99,6 +99,9 @@ object CacheManager {
     }
 
     fun getPlaybackUri(songId: String): String {
+        if (songId.startsWith("yt:")) {
+            return YoutubeClient.getCachedStreamUrl(songId.removePrefix("yt:")) ?: ""
+        }
         val entry = synchronized(index) { index[songId] }
         if (entry != null) {
             val file = File(cacheDir, entry.fileName)
@@ -201,10 +204,8 @@ object CacheManager {
     }
 
     fun clearCache() {
-        val protectedId = currentlyPlayingSongId
-        synchronized(index) { index.keys.toList() }
-            .filter { it != protectedId }
-            .forEach { removeSong(it) }
+        // Explicit user action means clear every cached entry, including the current one.
+        synchronized(index) { index.keys.toList() }.forEach { removeSong(it) }
     }
 
     fun getCacheSizeBytes(): Long {
