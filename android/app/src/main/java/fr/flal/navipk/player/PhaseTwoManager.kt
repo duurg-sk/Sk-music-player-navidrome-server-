@@ -115,6 +115,9 @@ object PhaseTwoManager {
         return id
     }
 
+    fun getMediaQueueSnapshot(id: String): QueueSnapshot? =
+        _mediaQueues.value.firstOrNull { it.id == id }?.snapshot
+
     fun activateMediaQueue(id: String): QueueSnapshot? {
         val queue = _mediaQueues.value.firstOrNull { it.id == id } ?: return null
         _activeMediaQueueId.value = id
