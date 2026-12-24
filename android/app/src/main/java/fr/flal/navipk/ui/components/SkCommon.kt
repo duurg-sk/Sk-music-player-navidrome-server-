@@ -1,11 +1,14 @@
 package fr.flal.navipk.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -17,6 +20,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,9 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.flal.navipk.ui.theme.*
 
-/**
- * Shared top bar matching the web preview's header ("SK" badge + title + Search pill + Settings button).
- */
 @Composable
 fun SkTopBar(
     title: String,
@@ -40,126 +41,60 @@ fun SkTopBar(
     onOpenSearch: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null
 ) {
-    Surface(
-        color = NearBlack.copy(alpha = 0.96f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .height(56.dp)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (showBack && onBack != null) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                                tint = TextPrimary
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(AccentBlue, AccentIndigo)
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "SK",
-                                color = NearBlack,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                    }
-
-                    Text(
-                        text = title,
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+    Surface(color = NearBlack.copy(alpha = 0.98f), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().height(66.dp).padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showBack && onBack != null) {
+                IconButton(onClick = onBack, modifier = Modifier.size(42.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
                 }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+            } else {
+                Box(
+                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(AccentBlue, AccentIndigo))),
+                    contentAlignment = Alignment.Center
                 ) {
-                    if (onOpenSearch != null) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(12.dp))
-                                .clickable(onClick = onOpenSearch)
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
-                                tint = AccentBlue,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Search",
-                                color = Color(0xFFD4D4D4),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    if (onOpenSettings != null) {
-                        IconButton(
-                            onClick = onOpenSettings,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Settings,
-                                contentDescription = "Settings",
-                                tint = TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
+                    Text("SK", color = NearBlack, fontSize = 13.sp, fontWeight = FontWeight.Black)
                 }
             }
-            HorizontalDivider(color = SkCardBorder, thickness = 1.dp)
+
+            Spacer(Modifier.width(12.dp))
+            Text(
+                title,
+                color = TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.35).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
+            if (onOpenSearch != null) {
+                IconButton(
+                    onClick = onOpenSearch,
+                    modifier = Modifier.size(42.dp).clip(CircleShape).background(SurfaceVariantDark)
+                ) {
+                    Icon(Icons.Default.Search, contentDescription = "Search", tint = AccentBlue, modifier = Modifier.size(21.dp))
+                }
+                Spacer(Modifier.width(7.dp))
+            }
+            if (onOpenSettings != null) {
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.size(42.dp).clip(CircleShape).background(SurfaceVariantDark)
+                ) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings", tint = TextPrimary, modifier = Modifier.size(20.dp))
+                }
+            }
         }
     }
 }
 
 enum class LibrarySection { SONGS, ARTISTS, ALBUMS, YEARS }
 
-/**
- * Segmented navigation switcher matching SongsScreen / ArtistsScreen / AlbumsScreen / YearsScreen in preview.
- */
 @Composable
 fun LibrarySegmentedSwitcher(
     active: LibrarySection,
@@ -169,79 +104,37 @@ fun LibrarySegmentedSwitcher(
     onNavigateToYears: () -> Unit
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(SurfaceVariantDark)
-            .border(1.dp, SkCardBorderStrong, RoundedCornerShape(16.dp))
-            .padding(4.dp)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            .background(SurfaceDark).border(1.dp, SkCardBorder, RoundedCornerShape(24.dp))
+            .padding(5.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        SegmentedTabItem(
-            label = "All Songs",
-            icon = Icons.Default.MusicNote,
-            isActive = active == LibrarySection.SONGS,
-            onClick = onNavigateToSongs
-        )
-        SegmentedTabItem(
-            label = "Artists",
-            icon = Icons.Default.People,
-            isActive = active == LibrarySection.ARTISTS,
-            onClick = onNavigateToArtists
-        )
-        SegmentedTabItem(
-            label = "All Albums",
-            icon = Icons.Default.DiscFull,
-            isActive = active == LibrarySection.ALBUMS,
-            onClick = onNavigateToAlbums
-        )
-        SegmentedTabItem(
-            label = "Songs by Year",
-            icon = Icons.Default.CalendarMonth,
-            isActive = active == LibrarySection.YEARS,
-            onClick = onNavigateToYears
-        )
+        SegmentedTabItem("Songs", Icons.Default.MusicNote, active == LibrarySection.SONGS, onNavigateToSongs)
+        SegmentedTabItem("Artists", Icons.Default.People, active == LibrarySection.ARTISTS, onNavigateToArtists)
+        SegmentedTabItem("Albums", Icons.Default.DiscFull, active == LibrarySection.ALBUMS, onNavigateToAlbums)
+        SegmentedTabItem("By year", Icons.Default.CalendarMonth, active == LibrarySection.YEARS, onNavigateToYears)
     }
 }
 
 @Composable
-private fun SegmentedTabItem(
-    label: String,
-    icon: ImageVector,
-    isActive: Boolean,
-    onClick: () -> Unit
-) {
-    val bgModifier = if (isActive) {
-        Modifier.background(
-            Brush.horizontalGradient(listOf(AccentBlueDark, AccentIndigo)),
-            RoundedCornerShape(12.dp)
-        )
-    } else {
-        Modifier.background(Color.Transparent, RoundedCornerShape(12.dp))
-    }
-
+private fun SegmentedTabItem(label: String, icon: ImageVector, isActive: Boolean, onClick: () -> Unit) {
+    val background by animateColorAsState(
+        if (isActive) AccentBlue.copy(alpha = 0.18f) else Color.Transparent,
+        animationSpec = spring(stiffness = 500f),
+        label = "libraryTabBackground"
+    )
+    val foreground by animateColorAsState(
+        if (isActive) AccentBlue else TextSecondary,
+        animationSpec = spring(stiffness = 500f),
+        label = "libraryTabForeground"
+    )
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .then(bgModifier)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(background)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (isActive) Color.White else TextSecondary,
-            modifier = Modifier.size(15.dp)
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = label,
-            color = if (isActive) Color.White else TextSecondary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
+        Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(label, color = foreground, fontSize = 12.sp, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }
