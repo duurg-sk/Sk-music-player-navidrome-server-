@@ -163,6 +163,10 @@ object CacheManager {
     /** Starts a download independently of any UI/composition lifecycle. */
     fun enqueueDownload(song: Song) {
         if (song.isYoutube) return
+        activeDownloads[song.id]?.let { existing ->
+            if (existing.isCompleted) activeDownloads.remove(song.id, existing)
+            else return
+        }
         val job = downloadScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { downloadSong(song) }
         if (activeDownloads.putIfAbsent(song.id, job) != null) {
             job.cancel()
@@ -180,7 +184,6 @@ object CacheManager {
     fun cancelDownload(songId: String) {
         activeCalls.remove(songId)?.cancel()
         activeDownloads[songId]?.cancel()
-        activeDownloads.remove(songId)
         _downloadStates.value = _downloadStates.value - songId
         _downloadErrors.value = _downloadErrors.value - songId
         _downloadProgress.value = _downloadProgress.value - songId
