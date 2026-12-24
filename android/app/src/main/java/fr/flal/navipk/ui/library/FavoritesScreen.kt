@@ -91,7 +91,7 @@ fun FavoritesScreen(
                             Button(
                                 onClick = { onPlaySong(songs.first(), songs) },
                                 colors = ButtonDefaults.buttonColors(containerColor = AccentBlueDark),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -100,7 +100,7 @@ fun FavoritesScreen(
                             }
                             OutlinedButton(
                                 onClick = { PlayerManager.shufflePlay(songs) },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp), tint = TextPrimary)
@@ -122,9 +122,9 @@ fun FavoritesScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(CardDark)
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                         ) {
                             SongItem(
                                 song = song,
@@ -170,8 +170,8 @@ fun FavoritesScreen(
                                 )
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                                 .clickable { onAlbumClick(album.id) }
                         )
                     }
@@ -199,8 +199,8 @@ fun FavoritesScreen(
                                 artist.albumCount?.let { Text("$it albums") }
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                                 .clickable { onArtistClick(artist.id) }
                         )
                     }
@@ -220,9 +220,9 @@ fun FavoritesScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(CardDark)
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(12.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(16.dp))
                         ) {
                             SongItem(
                                 song = song,
