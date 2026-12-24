@@ -100,6 +100,11 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean("save_recommendations_playlist", enabled).apply()
     }
 
+    fun getAccentPreset(): String = prefs.getString("accent_preset", "lime") ?: "lime"
+    fun setAccentPreset(preset: String) {
+        prefs.edit().putString("accent_preset", preset).apply()
+    }
+
     fun getMaxCacheSizeMb(): Int = prefs.getInt("max_cache_size_mb", 1024)
 
     fun setMaxCacheSizeMb(sizeMb: Int) {
