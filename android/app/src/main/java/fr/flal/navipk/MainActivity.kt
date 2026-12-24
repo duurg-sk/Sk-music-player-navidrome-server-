@@ -214,7 +214,10 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             bottomBar = {
                 if (isLoggedIn) {
                     Column(
-                        modifier = Modifier.background(Color.Transparent)
+                        modifier = Modifier
+                            .background(Color.Transparent)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
                     ) {
                         if (playerState.currentSong != null) {
                             MiniPlayer(
@@ -222,10 +225,13 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                                 onExpand = { showFullPlayer = true }
                             )
                         }
-                        HorizontalDivider(color = SkCardBorder, thickness = 1.dp)
                         NavigationBar(
-                            modifier = Modifier.height(78.dp),
-                            containerColor = NearBlack,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(70.dp)
+                                .clip(RoundedCornerShape(25.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(25.dp)),
+                            containerColor = SurfaceDark,
                             tonalElevation = 0.dp
                         ) {
                             navTabs.forEach { tab ->
