@@ -803,7 +803,7 @@ object PlayerManager {
             controller.setMediaItems(items, index, snapshot.positionMs.coerceAtLeast(0L))
             controller.repeatMode = snapshot.repeatMode
             controller.prepare()
-            originalQueue = snapshot.originalQueue.ifEmpty { snapshot.songs }
+            originalQueue = snapshot.originalQueue.orEmpty().ifEmpty { snapshot.songs }
             _state.value = _state.value.copy(
                 queue = snapshot.songs,
                 currentIndex = index,
