@@ -328,8 +328,10 @@ object PlayerManager {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
-                    PhaseTwoManager.onTrackEnded()
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                ) {
+                    if (PhaseTwoManager.onTrackEnded()) return
                 }
                 val controller = mediaController
                 if (reportedSong != null && reportedSong?.id != mediaItem?.mediaId) {
