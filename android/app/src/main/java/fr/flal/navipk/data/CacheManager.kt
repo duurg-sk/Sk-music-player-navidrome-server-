@@ -6,6 +6,7 @@ import com.google.gson.reflect.TypeToken
 import fr.flal.navipk.api.Song
 import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.api.isYoutube
+import fr.flal.navipk.api.youtubeId
 import fr.flal.navipk.api.youtube.YoutubeClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

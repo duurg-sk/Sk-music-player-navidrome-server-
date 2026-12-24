@@ -46,9 +46,10 @@ fun CachedArtworkImage(
     fallbackImageUrl: String? = null
 ) {
     val context = LocalContext.current
-    var activeUrl by androidx.compose.runtime.remember(imageUrl, fallbackImageUrl) {
+    val activeUrlState = androidx.compose.runtime.remember(imageUrl, fallbackImageUrl) {
         androidx.compose.runtime.mutableStateOf(imageUrl)
     }
+    val activeUrl = activeUrlState.value
     val request = androidx.compose.runtime.remember(activeUrl, cacheKey, context) {
         activeUrl?.let { url ->
             ImageRequest.Builder(context)
@@ -66,7 +67,7 @@ fun CachedArtworkImage(
         contentScale = contentScale,
         onError = {
             if (fallbackImageUrl != null && activeUrl != fallbackImageUrl) {
-                activeUrl = fallbackImageUrl
+                activeUrlState.value = fallbackImageUrl
             }
         }
     )
