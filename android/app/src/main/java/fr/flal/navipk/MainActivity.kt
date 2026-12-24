@@ -170,7 +170,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
         val isLoggedIn = currentRoute != null && currentRoute != "login"
 
         val topBarTitle = when (currentRoute) {
-            "library" -> "sk music player"
+            "library" -> "Listen Now"
             "songs" -> "All Songs"
             "artists" -> "All Artists"
             "albums" -> "All Albums"
