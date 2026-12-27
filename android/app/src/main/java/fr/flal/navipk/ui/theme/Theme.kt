@@ -17,7 +17,7 @@ private val NaviPKShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp)
 )
 
-private val SkDarkScheme: ColorScheme = darkColorScheme(
+private fun skDarkScheme(): ColorScheme = darkColorScheme(
     primary = AccentBlue,
     onPrimary = NearBlack,
     primaryContainer = AccentBlueDark,
@@ -51,7 +51,7 @@ fun NaviPKTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = SkDarkScheme,
+        colorScheme = skDarkScheme(),
         typography = NaviPKTypography,
         shapes = NaviPKShapes,
         content = content

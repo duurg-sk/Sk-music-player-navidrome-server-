@@ -45,6 +45,10 @@ fun DownloadsScreen(
     preferencesManager: PreferencesManager
 ) {
     val cachedIds by CacheManager.cachedSongIds.collectAsState()
+    val activeDownloads by CacheManager.downloadTasks.collectAsState()
+    val downloadProgress by CacheManager.downloadProgress.collectAsState()
+    val downloadStates by CacheManager.downloadStates.collectAsState()
+    val downloadErrors by CacheManager.downloadErrors.collectAsState()
     val entries = remember(cachedIds) { CacheManager.getCachedSongs() }
     val songs = remember(entries) { entries.map { CacheManager.toSong(it) } }
     val cacheSize = remember(cachedIds) { CacheManager.getCacheSizeBytes() }
@@ -167,6 +171,61 @@ fun DownloadsScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(option.label, fontSize = 13.sp, color = TextPrimary)
+                    }
+                }
+            }
+        }
+
+        if (activeDownloads.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                        .background(SurfaceVariantDark).border(1.dp, SkCardBorder, RoundedCornerShape(20.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("Download activity", color = AccentBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    activeDownloads.values.forEach { song ->
+                        val progress = downloadProgress[song.id]
+                        val failed = downloadStates[song.id] == fr.flal.navipk.data.DownloadState.ERROR
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(song.title, color = TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(song.artist ?: "Unknown Artist", color = TextSecondary, fontSize = 11.sp, maxLines = 1)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        if (failed) CacheManager.retryDownload(song)
+                                        else CacheManager.cancelDownload(song.id)
+                                    }
+                                ) {
+                                    Text(if (failed) "Retry" else "Cancel", color = if (failed) AccentBlue else AccentRose)
+                                }
+                            }
+                            if (failed) {
+                                Text(
+                                    downloadErrors[song.id] ?: "Download failed",
+                                    color = AccentRose,
+                                    fontSize = 10.sp
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    progress = { progress?.fraction ?: 0f },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = AccentBlue
+                                )
+                                Text(
+                                    progress?.let {
+                                        if (it.totalBytes > 0L) "%.1f / %.1f MB".format(
+                                            it.downloadedBytes / 1048576.0, it.totalBytes / 1048576.0
+                                        ) else "%.1f MB".format(it.downloadedBytes / 1048576.0)
+                                    } ?: "Preparing…",
+                                    color = TextSecondary,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
                     }
                 }
             }

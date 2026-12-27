@@ -22,7 +22,9 @@ data class SubsonicResponseBody(
     val playlists: PlaylistsContainer? = null,
     val playlist: PlaylistWithSongs? = null,
     val similarSongs2: SimilarSongs2? = null,
-    val song: Song? = null
+    val song: Song? = null,
+    val lyricsList: LyricsContainer? = null,
+    val lyrics: LegacyLyrics? = null
 )
 
 data class SubsonicError(
@@ -155,3 +157,26 @@ fun Song.coverArtUrl(size: Int = 300): String? {
     val ca = coverArt ?: return null
     return if (isYoutube) ca else SubsonicClient.getCoverArtUrl(ca, size)
 }
+
+
+data class LyricsContainer(
+    val structuredLyrics: List<StructuredLyrics>? = null,
+    val lyrics: LegacyLyrics? = null
+)
+
+data class StructuredLyrics(
+    val lang: String? = null,
+    val synced: Boolean? = null,
+    val line: List<StructuredLyricLine>? = null
+)
+
+data class StructuredLyricLine(
+    val start: Long? = null,
+    val value: String? = null
+)
+
+data class LegacyLyrics(
+    val artist: String? = null,
+    val title: String? = null,
+    val value: String? = null
+)

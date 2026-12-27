@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -16,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -89,6 +92,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         preferencesManager = PreferencesManager(this)
+        AccentPalette.apply(preferencesManager.getAccentPreset())
         configureArtworkLoader()
         CacheManager.init(this, preferencesManager.getMaxCacheSizeMb())
         YouTubeLibraryManager.init(this)
@@ -131,8 +135,7 @@ private val navTabs = listOf(
     NavTab("library", "Home", Icons.Default.Home),
     NavTab("search", "Search", Icons.Default.Search),
     NavTab("favorites", "Favorites", Icons.Default.Favorite),
-    NavTab("playlists", "Playlists", Icons.Default.QueueMusic),
-    NavTab("downloads", "Downloads", Icons.Default.Download)
+    NavTab("playlists", "Playlists", Icons.Default.QueueMusic)
 )
 
 @Composable
@@ -167,7 +170,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
         val isLoggedIn = currentRoute != null && currentRoute != "login"
 
         val topBarTitle = when (currentRoute) {
-            "library" -> "sk music player"
+            "library" -> "Listen Now"
             "songs" -> "All Songs"
             "artists" -> "All Artists"
             "albums" -> "All Albums"
@@ -186,8 +189,8 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                 if (isLoggedIn && topBarTitle != null) {
                     SkTopBar(
                         title = topBarTitle,
-                        showBack = currentRoute == "settings",
-                        onBack = if (currentRoute == "settings") {
+                        showBack = currentRoute in listOf("settings", "downloads"),
+                        onBack = if (currentRoute in listOf("settings", "downloads")) {
                             { navController.popBackStack() }
                         } else null,
                         onOpenSearch = if (currentRoute != "search") {
@@ -214,7 +217,10 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             bottomBar = {
                 if (isLoggedIn) {
                     Column(
-                        modifier = Modifier.background(Color.Transparent)
+                        modifier = Modifier
+                            .background(Color.Transparent)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
                     ) {
                         if (playerState.currentSong != null) {
                             MiniPlayer(
@@ -222,10 +228,13 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                                 onExpand = { showFullPlayer = true }
                             )
                         }
-                        HorizontalDivider(color = SkCardBorder, thickness = 1.dp)
                         NavigationBar(
-                            modifier = Modifier.height(78.dp),
-                            containerColor = NearBlack,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(70.dp)
+                                .clip(RoundedCornerShape(25.dp))
+                                .border(1.dp, SkCardBorder, RoundedCornerShape(25.dp)),
+                            containerColor = SurfaceDark,
                             tonalElevation = 0.dp
                         ) {
                             navTabs.forEach { tab ->
@@ -483,6 +492,9 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                 composable("settings") {
                     SettingsScreen(
                         preferencesManager = preferencesManager,
+                        onOpenDownloads = {
+                            navController.navigate("downloads") { launchSingleTop = true }
+                        },
                         onLogout = {
                             preferencesManager.clear()
                             navController.navigate("login") {

@@ -3,6 +3,7 @@ package fr.flal.navipk.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
@@ -39,7 +41,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(
     preferencesManager: PreferencesManager,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onOpenDownloads: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val refillStatus by SmartAutoplayManager.lastRefillSummary.collectAsState()
@@ -51,6 +54,9 @@ fun SettingsScreen(
     var autoplayEnabled by remember { mutableStateOf(preferencesManager.isAutoplayEnabled()) }
     var autoQueueAllowed by remember { mutableStateOf(preferencesManager.isAutoQueueAdditionEnabled()) }
     var saveToPlaylistEnabled by remember { mutableStateOf(preferencesManager.isSaveToPlaylistEnabled()) }
+    var accentPreset by remember { mutableStateOf(preferencesManager.getAccentPreset()) }
+    var lyricsTextSize by remember { mutableStateOf(preferencesManager.getLyricsTextSize()) }
+    var artworkStyle by remember { mutableStateOf(preferencesManager.getPlayerArtworkStyle()) }
 
     Column(
         modifier = Modifier
@@ -223,6 +229,101 @@ fun SettingsScreen(
                     SmartAutoplayManager.setSaveToPlaylistEnabled(it)
                 }
             )
+        }
+
+        SettingsSectionTitle(
+            title = "APPEARANCE",
+            subtitle = "Choose your player accent",
+            icon = Icons.Default.AutoAwesome,
+            accent = AccentBlue
+        )
+        SettingsGroup {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Accent colour", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                ) {
+                    listOf(
+                        "lime" to Color(0xFFC4F078),
+                        "blue" to Color(0xFF79B8FF),
+                        "violet" to Color(0xFFB6A8FF),
+                        "rose" to Color(0xFFFF9FB2)
+                    ).forEach { (preset, color) ->
+                        FilterChip(
+                            selected = accentPreset == preset,
+                            onClick = {
+                                accentPreset = preset
+                                preferencesManager.setAccentPreset(preset)
+                                AccentPalette.apply(preset)
+                            },
+                            label = { Text(preset.replaceFirstChar { it.uppercase() }) },
+                            leadingIcon = {
+                                Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+                            }
+                        )
+                    }
+                }
+                Text(
+                    "The accent is applied across the player controls and Material components.",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                HorizontalDivider(color = SkCardBorder)
+                Text("Lyrics text size", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("small", "medium", "large").forEach { size ->
+                        FilterChip(
+                            selected = lyricsTextSize == size,
+                            onClick = {
+                                lyricsTextSize = size
+                                preferencesManager.setLyricsTextSize(size)
+                            },
+                            label = { Text(size.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                Text("Album artwork shape", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("rounded", "square", "circle").forEach { style ->
+                        FilterChip(
+                            selected = artworkStyle == style,
+                            onClick = {
+                                artworkStyle = style
+                                preferencesManager.setPlayerArtworkStyle(style)
+                            },
+                            label = { Text(style.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+            }
+        }
+
+        SettingsSectionTitle(
+            title = "OFFLINE & STORAGE",
+            subtitle = "Manage downloads and cached music",
+            icon = Icons.Default.Download,
+            accent = AccentEmerald
+        )
+        SettingsGroup {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDownloads)
+                    .padding(horizontal = 18.dp, vertical = 17.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(AccentEmerald.copy(alpha = 0.13f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Download, contentDescription = null, tint = AccentEmerald)
+                }
+                Spacer(Modifier.width(13.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Downloads & cache", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Offline tracks, active downloads and storage limits", color = TextSecondary, fontSize = 12.sp)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
+            }
         }
 
         SettingsSectionTitle(

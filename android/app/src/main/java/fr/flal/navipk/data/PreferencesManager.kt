@@ -100,6 +100,25 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean("save_recommendations_playlist", enabled).apply()
     }
 
+    fun getAccentPreset(): String = prefs.getString("accent_preset", "lime") ?: "lime"
+    fun setAccentPreset(preset: String) {
+        prefs.edit().putString("accent_preset", preset).apply()
+    }
+
+    fun getLyricsTextSize(): String = prefs.getString("lyrics_text_size", "medium") ?: "medium"
+    fun setLyricsTextSize(size: String) {
+        if (size in setOf("small", "medium", "large")) {
+            prefs.edit().putString("lyrics_text_size", size).apply()
+        }
+    }
+
+    fun getPlayerArtworkStyle(): String = prefs.getString("player_artwork_style", "rounded") ?: "rounded"
+    fun setPlayerArtworkStyle(style: String) {
+        if (style in setOf("rounded", "square", "circle")) {
+            prefs.edit().putString("player_artwork_style", style).apply()
+        }
+    }
+
     fun getMaxCacheSizeMb(): Int = prefs.getInt("max_cache_size_mb", 1024)
 
     fun setMaxCacheSizeMb(sizeMb: Int) {

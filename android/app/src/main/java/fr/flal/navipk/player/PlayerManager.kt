@@ -56,6 +56,8 @@ object PlayerManager {
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     private var originalQueue: List<Song> = emptyList()
+    @Volatile private var isSwitchingMediaQueue = false
+    @Volatile private var mediaQueueSwitchGeneration = 0
     private val automaticRetryAttempts = mutableMapOf<String, Int>()
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     @Volatile private var autoplayMonitorStarted = false
@@ -231,6 +233,7 @@ object PlayerManager {
                 val song = queue.getOrNull(index) ?: _state.value.currentSong
                 Log.d("PlayerManager", "Autoplay poll: playing=${song?.title}, controllerCount=${controller.mediaItemCount}, stateCount=${queue.size}, index=$index")
                 SmartAutoplayManager.onTrackChanged(song, queue, index)
+                persistQueueSnapshot()
                 if (song != null && !song.isYoutube) {
                     if (reportedSong?.id != song.id) {
                         // Close the previous track using its last known position,
@@ -249,6 +252,7 @@ object PlayerManager {
     }
 
     fun connect(context: Context) {
+        PhaseTwoManager.init(context)
         val sessionToken = SessionToken(
             context,
             ComponentName(context, PlaybackService::class.java)
@@ -257,6 +261,7 @@ object PlayerManager {
         controllerFuture.addListener({
             mediaController = controllerFuture.get()
             setupListener()
+            restorePersistedQueue()
             startAutoplayMonitor()
         }, MoreExecutors.directExecutor())
     }
@@ -268,8 +273,13 @@ object PlayerManager {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isSwitchingMediaQueue) return
                 _state.value = _state.value.copy(isPlaying = isPlaying)
+                if (!isPlaying) persistQueueSnapshot()
                 val song = _state.value.currentSong
+                if (isPlaying && song != null) {
+                    PhaseTwoManager.addHistory(song, mediaController?.currentPosition ?: 0L)
+                }
                 if (song != null && !song.isYoutube) {
                     if (reportedSong?.id != song.id) {
                         finishReportedPlayback()
@@ -284,6 +294,7 @@ object PlayerManager {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 _state.value = _state.value.copy(isBuffering = playbackState == Player.STATE_BUFFERING)
                 if (playbackState == Player.STATE_ENDED) {
+                    if (PhaseTwoManager.onTrackEnded()) return
                     val controller = mediaController ?: return
                     // STATE_ENDED can reset currentPosition; report the full duration
                     // so Navidrome can apply its stopped-state scrobble threshold.
@@ -320,6 +331,12 @@ object PlayerManager {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (isSwitchingMediaQueue) return
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
+                    reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+                ) {
+                    PhaseTwoManager.onTrackEnded()
+                }
                 val controller = mediaController
                 if (reportedSong != null && reportedSong?.id != mediaItem?.mediaId) {
                     finishReportedPlayback(lastReportedPositionMs)
@@ -328,6 +345,11 @@ object PlayerManager {
                 val index = controller?.currentMediaItemIndex ?: 0
                 val queue = _state.value.queue
                 val song = if (index in queue.indices) queue[index] else null
+                if (song != null) {
+                    controller?.takeIf { it.isPlaying }?.let {
+                        PhaseTwoManager.addHistory(song, it.currentPosition.coerceAtLeast(0L))
+                    }
+                }
                 if (song != null && !song.isYoutube && reportedSong?.id != song.id) {
                     reportedSong = song
                     lastReportedPositionMs = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
@@ -336,6 +358,7 @@ object PlayerManager {
                 }
                 if (song != null) automaticRetryAttempts.remove(song.id)
                 CacheManager.markPlayed(song?.id)
+                persistQueueSnapshot()
                 _state.value = _state.value.copy(
                     currentSong = song,
                     currentIndex = index,
@@ -402,10 +425,19 @@ object PlayerManager {
         val upcoming = queue.drop(currentIndex + 1).take(3)
         for (song in upcoming) {
             if (song.isYoutube && YoutubeClient.getCachedStreamUrl(song.youtubeId) == null) {
-                scope.launch(Dispatchers.IO) {
+                scope.launch {
                     try {
-                        YoutubeClient.getStreamUrl(song.youtubeId)
-                    } catch (_: Exception) {}
+                        withContext(Dispatchers.IO) { YoutubeClient.getStreamUrl(song.youtubeId) }
+                        val controller = mediaController ?: return@launch
+                        val mediaIndex = (0 until controller.mediaItemCount)
+                            .firstOrNull { controller.getMediaItemAt(it).mediaId == song.id }
+                            ?: return@launch
+                        // The queue may have been prepared with an empty URI before extraction
+                        // finished. Replace that item so it is actually playable when reached.
+                        controller.replaceMediaItem(mediaIndex, buildMediaItem(song))
+                    } catch (e: Exception) {
+                        Log.w("PlayerManager", "Could not prepare upcoming YouTube track ${song.title}: ${e.localizedMessage}")
+                    }
                 }
             }
         }
@@ -447,6 +479,23 @@ object PlayerManager {
         if (!isShuffled) originalQueue = queue
 
         val startIndex = queue.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        // A fresh playback request supersedes any queue switch still resolving remote URLs.
+        mediaQueueSwitchGeneration++
+        isSwitchingMediaQueue = false
+        PhaseTwoManager.startNewMediaQueue(
+            PhaseTwoManager.QueueSnapshot(
+                songs = queue,
+                currentIndex = startIndex,
+                positionMs = 0L,
+                repeatMode = controller.repeatMode,
+                shuffled = isShuffled,
+                wasPlaying = true,
+                originalQueue = if (isShuffled && originalQueue.isNotEmpty()) originalQueue else queue
+            ),
+            song.album?.takeIf { it.isNotBlank() }
+                ?: song.artist?.takeIf { it.isNotBlank() }?.let { "$it mix" }
+                ?: "Music queue"
+        )
         val hasYoutube = queue.any { it.isYoutube }
         if (hasYoutube) {
             controller.pause()
@@ -552,12 +601,14 @@ object PlayerManager {
                 controller.addMediaItem(insertIndex, mediaItem)
                 currentQueue.add(insertIndex, song)
                 _state.value = _state.value.copy(queue = currentQueue)
+                persistQueueSnapshot()
             }
         } else {
             val mediaItem = buildMediaItem(song)
             controller.addMediaItem(insertIndex, mediaItem)
             currentQueue.add(insertIndex, song)
             _state.value = _state.value.copy(queue = currentQueue)
+            persistQueueSnapshot()
         }
     }
 
@@ -636,6 +687,7 @@ object PlayerManager {
             currentIndex = index.coerceAtLeast(0),
             currentSong = current ?: _state.value.currentSong
         )
+        persistQueueSnapshot()
     }
 
     fun addToQueue(song: Song) {
@@ -651,12 +703,14 @@ object PlayerManager {
                 controller.addMediaItem(mediaItem)
                 currentQueue.add(song)
                 _state.value = _state.value.copy(queue = currentQueue)
+                persistQueueSnapshot()
             }
         } else {
             val mediaItem = buildMediaItem(song)
             controller.addMediaItem(mediaItem)
             currentQueue.add(song)
             _state.value = _state.value.copy(queue = currentQueue)
+            persistQueueSnapshot()
         }
     }
 
@@ -673,6 +727,7 @@ object PlayerManager {
             currentIndex = newIndex,
             currentSong = newSong
         )
+        persistQueueSnapshot()
     }
 
     fun playAtIndex(index: Int) {
@@ -701,6 +756,7 @@ object PlayerManager {
                 currentIndex = newIndex,
                 isShuffled = false
             )
+            persistQueueSnapshot()
         } else {
             originalQueue = currentState.queue
             val others = currentState.queue.filterIndexed { i, _ -> i != currentState.currentIndex }.shuffled()
@@ -717,6 +773,7 @@ object PlayerManager {
                 currentIndex = 0,
                 isShuffled = true
             )
+            persistQueueSnapshot()
         }
     }
 
@@ -732,6 +789,114 @@ object PlayerManager {
             queue = currentQueue,
             currentIndex = newIndex
         )
+        persistQueueSnapshot()
+    }
+
+    private fun persistQueueSnapshot() {
+        if (isSwitchingMediaQueue) return
+        val controller = mediaController ?: return
+        val queue = _state.value.queue
+        if (queue.isEmpty()) return
+        PhaseTwoManager.saveQueue(
+            PhaseTwoManager.QueueSnapshot(
+                songs = queue,
+                currentIndex = controller.currentMediaItemIndex.coerceIn(0, queue.lastIndex),
+                positionMs = controller.currentPosition.coerceAtLeast(0L),
+                repeatMode = controller.repeatMode,
+                shuffled = _state.value.isShuffled,
+                wasPlaying = controller.isPlaying,
+                originalQueue = if (_state.value.isShuffled && originalQueue.isNotEmpty()) originalQueue else queue
+            )
+        )
+    }
+
+    private fun restorePersistedQueue() {
+        val controller = mediaController ?: return
+        if (controller.mediaItemCount > 0) return
+        val snapshot = PhaseTwoManager.getActiveQueueSnapshot() ?: return
+        if (snapshot.songs.isEmpty()) return
+        val index = snapshot.currentIndex.coerceIn(0, snapshot.songs.lastIndex)
+        scope.launch {
+            // Resolve the current YouTube item and a few upcoming items before rebuilding
+            // the timeline; otherwise their saved MediaItems would contain empty URIs.
+            snapshot.songs.filterIndexed { itemIndex, song ->
+                song.isYoutube && itemIndex in index..(index + 3).coerceAtMost(snapshot.songs.lastIndex)
+            }.map { song ->
+                async(Dispatchers.IO) { runCatching { YoutubeClient.getStreamUrl(song.youtubeId) } }
+            }.awaitAll()
+            if (mediaController !== controller || controller.mediaItemCount > 0) return@launch
+            val items = snapshot.songs.map { buildMediaItem(it) }
+            controller.setMediaItems(items, index, snapshot.positionMs.coerceAtLeast(0L))
+            controller.repeatMode = snapshot.repeatMode
+            controller.prepare()
+            originalQueue = snapshot.originalQueue.orEmpty().ifEmpty { snapshot.songs }
+            _state.value = _state.value.copy(
+                queue = snapshot.songs,
+                currentIndex = index,
+                currentSong = snapshot.songs[index],
+                repeatMode = snapshot.repeatMode,
+                isShuffled = snapshot.shuffled,
+                isPlaying = snapshot.wasPlaying
+            )
+            if (snapshot.wasPlaying) controller.play()
+        }
+    }
+
+    /** Switch to a saved media queue without creating a new one. Each queue keeps its own position and modes. */
+    fun switchMediaQueue(queueId: String) {
+        val controller = mediaController ?: return
+        val snapshot = PhaseTwoManager.getMediaQueueSnapshot(queueId) ?: return
+        if (snapshot.songs.isEmpty()) return
+        val index = snapshot.currentIndex.coerceIn(0, snapshot.songs.lastIndex)
+        val switchGeneration = ++mediaQueueSwitchGeneration
+        scope.launch {
+            persistQueueSnapshot()
+            isSwitchingMediaQueue = true
+            try {
+                snapshot.songs.filterIndexed { itemIndex, queuedSong ->
+                    queuedSong.isYoutube && itemIndex in index..(index + 3).coerceAtMost(snapshot.songs.lastIndex)
+                }.map { queuedSong ->
+                    async(Dispatchers.IO) { runCatching { YoutubeClient.getStreamUrl(queuedSong.youtubeId) } }
+                }.awaitAll()
+                if (mediaController !== controller || switchGeneration != mediaQueueSwitchGeneration) return@launch
+                val items = snapshot.songs.map { buildMediaItem(it) }
+                controller.setMediaItems(items, index, snapshot.positionMs.coerceAtLeast(0L))
+                controller.repeatMode = snapshot.repeatMode
+                controller.prepare()
+                originalQueue = snapshot.originalQueue.orEmpty().ifEmpty { snapshot.songs }
+                _state.value = _state.value.copy(
+                    queue = snapshot.songs,
+                    currentIndex = index,
+                    currentSong = snapshot.songs[index],
+                    repeatMode = snapshot.repeatMode,
+                    isShuffled = snapshot.shuffled,
+                    isPlaying = snapshot.wasPlaying,
+                    isLoadingYoutube = false,
+                    isBuffering = controller.playbackState == Player.STATE_BUFFERING,
+                    playbackError = null,
+                    isRetryingPlayback = false
+                )
+                if (snapshot.wasPlaying) controller.play() else controller.pause()
+                PhaseTwoManager.activateMediaQueue(queueId)
+                preResolveUpcoming(index)
+            } catch (error: Exception) {
+                Log.e("PlayerManager", "Could not switch media queue $queueId", error)
+                _state.value = _state.value.copy(
+                    isLoadingYoutube = false,
+                    isBuffering = false,
+                    playbackError = "Couldn't restore this queue. ${error.localizedMessage ?: "Try again."}"
+                )
+            } finally {
+                if (switchGeneration == mediaQueueSwitchGeneration) {
+                    isSwitchingMediaQueue = false
+                    persistQueueSnapshot()
+                }
+            }
+        }
+    }
+
+    fun pauseForSleepTimer() {
+        mediaController?.pause()
     }
 
     fun togglePlayPause() {
@@ -756,10 +921,12 @@ object PlayerManager {
         }
         controller.repeatMode = newMode
         _state.value = _state.value.copy(repeatMode = newMode)
+        persistQueueSnapshot()
     }
 
     fun seekTo(position: Long) {
         mediaController?.seekTo(position)
+        persistQueueSnapshot()
     }
 
     fun getCurrentPosition(): Long {

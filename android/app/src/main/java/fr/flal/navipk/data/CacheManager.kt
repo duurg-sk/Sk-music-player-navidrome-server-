@@ -11,6 +11,8 @@ import fr.flal.navipk.api.isYoutube
 import fr.flal.navipk.api.youtubeId
 import fr.flal.navipk.api.youtube.YoutubeClient
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,10 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 enum class DownloadState { DOWNLOADING, DONE, ERROR }
+
+data class DownloadProgress(val downloadedBytes: Long, val totalBytes: Long) {
+    val fraction: Float get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
+}
 
 data class CacheEntry(
     val songId: String,
@@ -53,6 +59,12 @@ object CacheManager {
     private val downloadMutex = Mutex()
     // Downloads must outlive the Compose screen that started them (e.g. closing the player sheet).
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val activeDownloads = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private val activeCalls = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
+    private val _downloadProgress = MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
+    val downloadProgress: StateFlow<Map<String, DownloadProgress>> = _downloadProgress.asStateFlow()
+    private val _downloadTasks = MutableStateFlow<Map<String, Song>>(emptyMap())
+    val downloadTasks: StateFlow<Map<String, Song>> = _downloadTasks.asStateFlow()
     @Volatile private var maxCacheSizeBytes: Long = 1024L * 1024L * 1024L
     @Volatile private var currentlyPlayingSongId: String? = null
 
@@ -153,14 +165,49 @@ object CacheManager {
     /** Starts a download independently of any UI/composition lifecycle. */
     fun enqueueDownload(song: Song) {
         if (song.isYoutube) return
-        downloadScope.launch { downloadSong(song) }
+        activeDownloads[song.id]?.let { existing ->
+            if (existing.isCompleted) activeDownloads.remove(song.id, existing)
+            else return
+        }
+        val job = downloadScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { downloadSong(song) }
+        if (activeDownloads.putIfAbsent(song.id, job) != null) {
+            job.cancel()
+            return
+        }
+        _downloadTasks.value = _downloadTasks.value + (song.id to song)
+        job.invokeOnCompletion {
+            val wasCurrentJob = activeDownloads.remove(song.id, job)
+            if (wasCurrentJob) {
+                if (_downloadStates.value[song.id] != DownloadState.ERROR) {
+                    _downloadTasks.value = _downloadTasks.value - song.id
+                }
+                if (_downloadStates.value[song.id] != DownloadState.DOWNLOADING) {
+                    _downloadProgress.value = _downloadProgress.value - song.id
+                }
+            }
+        }
+        job.start()
+    }
+
+    fun cancelDownload(songId: String) {
+        activeCalls.remove(songId)?.cancel()
+        activeDownloads[songId]?.cancel()
+        _downloadStates.value = _downloadStates.value - songId
+        _downloadErrors.value = _downloadErrors.value - songId
+        _downloadProgress.value = _downloadProgress.value - songId
+        _downloadTasks.value = _downloadTasks.value - songId
+    }
+
+    fun retryDownload(song: Song) {
+        if (song.isYoutube) return
+        _downloadErrors.value = _downloadErrors.value - song.id
+        _downloadStates.value = _downloadStates.value - song.id
+        enqueueDownload(song)
     }
 
     /** Queues only Navidrome downloads; YouTube downloads are intentionally unsupported. */
     fun enqueueDownloads(songs: List<Song>) {
-        val downloadableSongs = songs.filterNot { it.isYoutube }
-        if (downloadableSongs.isEmpty()) return
-        downloadScope.launch { downloadSongs(downloadableSongs) }
+        songs.filterNot { it.isYoutube }.forEach(::enqueueDownload)
     }
 
     suspend fun downloadSong(song: Song) {
@@ -191,7 +238,7 @@ object CacheManager {
 
                 withContext(Dispatchers.IO) {
                     temp.delete()
-                    fun downloadFrom(streamUrl: String) {
+                    suspend fun downloadFrom(streamUrl: String) {
                         val requestBuilder = Request.Builder().url(streamUrl)
                         if (song.isYoutube) requestBuilder
                             .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
@@ -199,7 +246,10 @@ object CacheManager {
                             .header("Origin", "https://www.youtube.com")
                             .header("Accept", "*/*")
                             .header("Accept-Encoding", "identity")
-                        httpClient.newCall(requestBuilder.build()).execute().use { response ->
+                        val call = httpClient.newCall(requestBuilder.build())
+                        activeCalls[song.id] = call
+                        try {
+                            call.execute().use { response ->
                             if (response.code == 403 && song.isYoutube) throw YoutubeForbiddenException()
                             if (!response.isSuccessful) throw IllegalStateException("Download failed (HTTP ${response.code})")
                             val body = response.body ?: throw IllegalStateException("The server returned an empty audio file")
@@ -208,7 +258,25 @@ object CacheManager {
                                 contentType !in setOf("video/webm", "video/mp4", "application/octet-stream")) {
                                 throw IllegalStateException("YouTube returned $contentType instead of audio. The response was rejected.")
                             }
-                            temp.outputStream().buffered().use { output -> body.byteStream().use { input -> input.copyTo(output) } }
+                            val total = body.contentLength()
+                            var downloaded = 0L
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            temp.outputStream().buffered().use { output ->
+                                body.byteStream().use { input ->
+                                    while (true) {
+                                        currentCoroutineContext().ensureActive()
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        output.write(buffer, 0, count)
+                                        downloaded += count
+                                        _downloadProgress.value = _downloadProgress.value +
+                                            (song.id to DownloadProgress(downloaded, total))
+                                    }
+                                }
+                            }
+                            }
+                        } finally {
+                            activeCalls.remove(song.id, call)
                         }
                     }
                     try { downloadFrom(url) }
@@ -218,10 +286,12 @@ object CacheManager {
                             ?: throw IllegalStateException("YouTube took too long to refresh the download URL.")
                         downloadFrom(refreshed.url)
                     }
+                    currentCoroutineContext().ensureActive()
                     if (!temp.exists() || temp.length() < 1024L) throw IllegalStateException("The response is too small to be a valid audio file.")
                     if (song.isYoutube) validateYoutubeAudioFile(temp, expectedMime)
                     if (target.exists() && !target.delete()) throw IllegalStateException("Could not replace the existing cached file")
                     if (!temp.renameTo(target)) throw IllegalStateException("Could not finalize the downloaded audio file")
+                    currentCoroutineContext().ensureActive()
                 }
 
                 val now = System.currentTimeMillis()
@@ -250,6 +320,7 @@ object CacheManager {
             } catch (e: Exception) {
                 tempFile?.delete()
                 if (!synchronized(index) { index.containsKey(song.id) }) targetFile?.delete()
+                currentCoroutineContext().ensureActive()
                 android.util.Log.e("CacheManager", "Download failed for ${song.title} (${song.id})", e)
                 _downloadErrors.value = _downloadErrors.value + (song.id to (e.message ?: e.javaClass.simpleName))
                 _downloadStates.value = _downloadStates.value + (song.id to DownloadState.ERROR)
