@@ -70,7 +70,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess }) => {
       if (res.status === 'ok') {
         localStorage.setItem('sk_server_url', serverUrl);
         localStorage.setItem('sk_username', username);
-        localStorage.setItem('sk_saved_auth', btoa(`${username}:${password}`));
+        localStorage.setItem('sk_session', JSON.stringify(SubsonicClient.getSavedSession()));
+        localStorage.removeItem('sk_saved_auth');
         onLoginSuccess(serverUrl, username);
       } else {
         setErrorMessage('Authentication failed. Check your username and password.');

@@ -9,6 +9,7 @@ A personal music player for [Navidrome](https://www.navidrome.org/) and other Su
 | [`android/`](android/) | The Android app (Kotlin, Jetpack Compose, Media3) |
 | `src/`, `public/`, `index.html` | A separate web version (React, Vite, TypeScript) |
 | `.github/workflows/build-apk.yml` | Tests the Android app and builds a debug APK |
+| `.github/workflows/release.yml` | Publishes a release with the APK when you push a `v*` tag |
 
 The smart storage and lyrics search features below are in the **Android app only**.
 

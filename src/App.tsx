@@ -40,15 +40,28 @@ const MainApp: React.FC = () => {
   useEffect(() => {
     const checkSavedLogin = async () => {
       const savedUrl = localStorage.getItem('sk_server_url') || DEFAULT_SERVER_URL;
-      const savedUser = localStorage.getItem('sk_username');
-      const savedAuth = localStorage.getItem('sk_saved_auth');
-
-      if (savedUrl && savedUser && savedAuth) {
+      // Older versions saved the password itself (base64). Convert it once and delete it.
+      const legacy = localStorage.getItem('sk_saved_auth');
+      if (legacy) {
         try {
-          const decoded = atob(savedAuth);
-          const [u, p] = decoded.split(':');
-          if (u && p) {
-            SubsonicClient.configure(savedUrl, u, p);
+          const decoded = atob(legacy);
+          const split = decoded.indexOf(':');
+          if (split > 0) {
+            SubsonicClient.configure(savedUrl, decoded.slice(0, split), decoded.slice(split + 1));
+            localStorage.setItem('sk_session', JSON.stringify(SubsonicClient.getSavedSession()));
+          }
+        } catch (err) {
+          console.warn('Could not convert the saved login:', err);
+        }
+        localStorage.removeItem('sk_saved_auth');
+      }
+
+      const saved = localStorage.getItem('sk_session');
+      if (saved) {
+        try {
+          const session = JSON.parse(saved);
+          if (session.username && session.token && session.salt) {
+            SubsonicClient.restoreSession(savedUrl, session);
             const pingRes = await SubsonicClient.ping();
             if (pingRes.status === 'ok') {
               setIsLoggedIn(true);
@@ -78,6 +91,7 @@ const MainApp: React.FC = () => {
   };
 
   const handleLogout = () => {
+    localStorage.removeItem('sk_session');
     localStorage.removeItem('sk_saved_auth');
     localStorage.removeItem('sk_username');
     setIsLoggedIn(false);

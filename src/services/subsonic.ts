@@ -24,6 +24,18 @@ export class SubsonicClient {
     this.token = CryptoJS.MD5(pass + this.salt).toString();
   }
 
+  /** What "stay signed in" stores: the Subsonic token and salt, never the password. */
+  static getSavedSession() {
+    return { username: this.username, token: this.token, salt: this.salt };
+  }
+
+  static restoreSession(serverUrl: string, session: { username: string; token: string; salt: string }) {
+    this.serverUrl = (serverUrl || DEFAULT_SERVER_URL).trim().replace(/\/+$/, '');
+    this.username = session.username;
+    this.token = session.token;
+    this.salt = session.salt;
+  }
+
   static getCredentials() {
     return {
       serverUrl: this.serverUrl,
