@@ -237,7 +237,7 @@ private fun NowPlayingContent(
             }
         }
 
-        Spacer(modifier = Modifier.weight(1f))
+        if (!showLyrics) Spacer(modifier = Modifier.weight(1f))
 
         val flipAngle by animateFloatAsState(
             targetValue = if (showLyrics) 180f else 0f,
@@ -249,7 +249,38 @@ private fun NowPlayingContent(
             "square" -> RoundedCornerShape(5.dp)
             else -> RoundedCornerShape(28.dp)
         }
-        Box(
+        if (showLyrics) {
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f)
+                    .padding(top = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CachedArtworkImage(
+                        imageUrl = coverUrl,
+                        cacheKey = "lyrics-cover-" + (song?.coverArt ?: song?.id ?: "empty"),
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(CardDark)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(song?.title.orEmpty(), color = OnPlayerPrimary, fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp, maxLines = 1)
+                        Text(song?.artist ?: "Unknown artist", color = OnPlayerSecondary, fontSize = 13.sp, maxLines = 1)
+                    }
+                    TextButton(onClick = { showLyrics = false }) { Text("Artwork", color = AccentBlue) }
+                }
+                LyricsPanel(
+                    song = song,
+                    positionMs = currentPosition,
+                    onSeek = { PlayerManager.seekTo(it) },
+                    fontSizeSp = lyricsFontSize,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else Box(
             modifier = Modifier
                 .fillMaxWidth(0.82f)
                 .aspectRatio(1f)
@@ -327,7 +358,7 @@ private fun NowPlayingContent(
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(if (showLyrics) 8.dp else 28.dp))
 
         AnimatedContent(
             targetState = song?.title ?: "",

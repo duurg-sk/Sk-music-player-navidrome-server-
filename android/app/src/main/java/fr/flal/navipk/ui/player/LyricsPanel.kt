@@ -84,7 +84,8 @@ fun LyricsPanel(
     val listState = rememberLazyListState()
     LaunchedEffect(activeIndex, lines.size, hasSyncedLyrics) {
         if (hasSyncedLyrics && lines.isNotEmpty()) {
-            listState.animateScrollToItem((activeIndex + 1).coerceAtMost(lines.size))
+            val offset = -(listState.layoutInfo.viewportSize.height / 3)
+            listState.animateScrollToItem((activeIndex + 1).coerceAtMost(lines.size), offset)
         }
     }
     LazyColumn(
@@ -94,11 +95,10 @@ fun LyricsPanel(
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "LYRICS",
+                    "Lyrics",
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.4.sp,
                     modifier = Modifier.weight(1f)
                 )
                 if (song != null && !loading && (lines.isNotEmpty() || removed)) {
@@ -129,7 +129,7 @@ fun LyricsPanel(
                     text = line.text,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(12.dp))
                         .background(
                             if (isActiveLine) MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
                             else Color.Transparent
@@ -137,11 +137,11 @@ fun LyricsPanel(
                         .then(if (line.timeMs != Long.MAX_VALUE) Modifier.clickable { onSeek(line.timeMs) } else Modifier)
                         .padding(vertical = 12.dp, horizontal = 12.dp),
                     color = if (isActiveLine) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    fontSize = if (isActiveLine) (fontSizeSp + 3f).sp else fontSizeSp.sp,
-                    fontWeight = if (isActiveLine) FontWeight.Bold else FontWeight.Medium,
-                    textAlign = TextAlign.Center,
-                    lineHeight = (fontSizeSp * 1.45f).sp
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    fontSize = if (isActiveLine) (fontSizeSp + 5f).sp else fontSizeSp.sp,
+                    fontWeight = if (isActiveLine) FontWeight.Bold else FontWeight.SemiBold,
+                    textAlign = TextAlign.Start,
+                    lineHeight = (fontSizeSp * 1.5f).sp
                 )
             }
         }
