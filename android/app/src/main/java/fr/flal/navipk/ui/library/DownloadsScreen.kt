@@ -24,38 +24,53 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.flal.navipk.api.Song
 import fr.flal.navipk.data.CacheManager
-import fr.flal.navipk.data.PreferencesManager
 import fr.flal.navipk.player.PlayerManager
 import fr.flal.navipk.ui.theme.*
 
-private data class CacheSizeOption(val label: String, val sizeMb: Int)
-
-private val cacheSizeOptions = listOf(
-    CacheSizeOption("512 MB", 512),
-    CacheSizeOption("1 GB", 1024),
-    CacheSizeOption("2 GB", 2048),
-    CacheSizeOption("5 GB", 5120),
-    CacheSizeOption("10 GB", 10240),
-    CacheSizeOption("Unlimited", 0)
-)
-
 @Composable
 fun DownloadsScreen(
-    onPlaySong: (Song, List<Song>) -> Unit,
-    preferencesManager: PreferencesManager
+    onPlaySong: (Song, List<Song>) -> Unit
 ) {
     val cachedIds by CacheManager.cachedSongIds.collectAsState()
     val activeDownloads by CacheManager.downloadTasks.collectAsState()
     val downloadProgress by CacheManager.downloadProgress.collectAsState()
     val downloadStates by CacheManager.downloadStates.collectAsState()
     val downloadErrors by CacheManager.downloadErrors.collectAsState()
-    val entries = remember(cachedIds) { CacheManager.getCachedSongs() }
+    var keptRevision by remember { mutableIntStateOf(0) }
+    var confirmRemoveAll by remember { mutableStateOf(false) }
+    var confirmRemoveSmart by remember { mutableStateOf(false) }
+    val entries = remember(cachedIds, keptRevision) { CacheManager.getCachedSongs() }
+    val smartIds = remember(entries) { entries.filter { it.smart }.map { it.songId }.toSet() }
     val songs = remember(entries) { entries.map { CacheManager.toSong(it) } }
     val cacheSize = remember(cachedIds) { CacheManager.getCacheSizeBytes() }
-    var currentMaxMb by remember { mutableIntStateOf(preferencesManager.getMaxCacheSizeMb()) }
-
-    val limitText = if (currentMaxMb == 0) "Unlimited"
-    else cacheSizeOptions.find { it.sizeMb == currentMaxMb }?.label ?: "${currentMaxMb} MB"
+    if (confirmRemoveAll || confirmRemoveSmart) {
+        val smartOnly = confirmRemoveSmart
+        AlertDialog(
+            containerColor = CardDark,
+            onDismissRequest = { confirmRemoveAll = false; confirmRemoveSmart = false },
+            title = { Text(if (smartOnly) "Remove Smart Downloads?" else "Remove all downloads?", color = TextPrimary) },
+            text = {
+                Text(
+                    if (smartOnly) "${smartIds.size} automatically downloaded songs will be deleted. Songs you downloaded yourself stay. " +
+                        "Smart Downloads may fetch them again while it is turned on."
+                    else "All ${songs.size} downloaded songs will be deleted, including the ones you downloaded yourself.",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (smartOnly) CacheManager.removeSmartDownloads() else CacheManager.clearCache()
+                    confirmRemoveAll = false
+                    confirmRemoveSmart = false
+                }) { Text("Remove", color = AccentRose) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoveAll = false; confirmRemoveSmart = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(14.dp),
@@ -74,14 +89,14 @@ fun DownloadsScreen(
                     .padding(14.dp)
             ) {
                 Text(
-                    text = "Storage & Offline Cache",
+                    text = "Offline Downloads",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = AccentBlue
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Cache: ${formatSize(cacheSize)} — ${songs.size} tracks — Limit: $limitText",
+                    text = "${formatSize(cacheSize)} — ${songs.size} tracks — ${smartIds.size} smart",
                     fontSize = 12.sp,
                     color = TextSecondary
                 )
@@ -117,7 +132,7 @@ fun DownloadsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedButton(
-                    onClick = { CacheManager.clearCache() },
+                    onClick = { confirmRemoveAll = true },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -126,51 +141,11 @@ fun DownloadsScreen(
                 ) {
                     Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Clear Cache")
+                    Text("Remove all downloads")
                 }
-            }
-        }
-
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(SurfaceVariantDark)
-                    .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
-                    .padding(vertical = 10.dp)
-            ) {
-                Text(
-                    text = "Max Cache Size",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-
-                cacheSizeOptions.forEach { option ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                currentMaxMb = option.sizeMb
-                                preferencesManager.setMaxCacheSizeMb(option.sizeMb)
-                                CacheManager.setMaxCacheSizeMb(option.sizeMb)
-                            }
-                            .padding(horizontal = 12.dp, vertical = 2.dp)
-                    ) {
-                        RadioButton(
-                            selected = currentMaxMb == option.sizeMb,
-                            onClick = {
-                                currentMaxMb = option.sizeMb
-                                preferencesManager.setMaxCacheSizeMb(option.sizeMb)
-                                CacheManager.setMaxCacheSizeMb(option.sizeMb)
-                            },
-                            colors = RadioButtonDefaults.colors(selectedColor = AccentBlue)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(option.label, fontSize = 13.sp, color = TextPrimary)
+                if (smartIds.isNotEmpty()) {
+                    TextButton(onClick = { confirmRemoveSmart = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Remove smart downloads only", color = AccentRose)
                     }
                 }
             }
@@ -188,6 +163,7 @@ fun DownloadsScreen(
                     activeDownloads.values.forEach { song ->
                         val progress = downloadProgress[song.id]
                         val failed = downloadStates[song.id] == fr.flal.navipk.data.DownloadState.ERROR
+                        val paused = downloadStates[song.id] == fr.flal.navipk.data.DownloadState.PAUSED
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -196,14 +172,22 @@ fun DownloadsScreen(
                                 }
                                 TextButton(
                                     onClick = {
-                                        if (failed) CacheManager.retryDownload(song)
-                                        else CacheManager.cancelDownload(song.id)
+                                        when {
+                                            failed -> CacheManager.retryDownload(song)
+                                            paused -> CacheManager.resumeDownload(song)
+                                            else -> CacheManager.pauseDownload(song.id)
+                                        }
                                     }
                                 ) {
-                                    Text(if (failed) "Retry" else "Cancel", color = if (failed) AccentBlue else AccentRose)
+                                    Text(if (failed) "Retry" else if (paused) "Resume" else "Pause", color = AccentBlue)
+                                }
+                                TextButton(onClick = { CacheManager.cancelDownload(song.id) }) {
+                                    Text("Cancel", color = AccentRose)
                                 }
                             }
-                            if (failed) {
+                            if (paused) {
+                                Text("Paused", color = TextSecondary, fontSize = 10.sp)
+                            } else if (failed) {
                                 Text(
                                     downloadErrors[song.id] ?: "Download failed",
                                     color = AccentRose,
@@ -255,7 +239,12 @@ fun DownloadsScreen(
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 },
                 supportingContent = {
-                    Text(song.artist ?: "Unknown Artist", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val label = song.artist ?: "Unknown Artist"
+                    Text(
+                        if (song.id in smartIds) "$label • Smart download" else label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 },
                 leadingContent = {
                     Text(
@@ -265,12 +254,19 @@ fun DownloadsScreen(
                     )
                 },
                 trailingContent = {
-                    IconButton(onClick = { CacheManager.removeSong(song.id) }) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "Delete",
-                            tint = AccentRose
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (song.id in smartIds) {
+                            TextButton(onClick = { CacheManager.keep(song.id); keptRevision++ }) {
+                                Text("Keep", color = AccentBlue)
+                            }
+                        }
+                        IconButton(onClick = { CacheManager.removeSong(song.id) }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Delete",
+                                tint = AccentRose
+                            )
+                        }
                     }
                 },
                 modifier = Modifier
@@ -282,7 +278,7 @@ fun DownloadsScreen(
     }
 }
 
-private fun formatSize(bytes: Long): String {
+internal fun formatSize(bytes: Long): String {
     return when {
         bytes < 1024 -> "$bytes B"
         bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024.0)

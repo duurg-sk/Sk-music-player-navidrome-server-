@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExitToApp
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
@@ -299,32 +298,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSectionTitle(
-            title = "OFFLINE & STORAGE",
-            subtitle = "Manage downloads and cached music",
-            icon = Icons.Default.Download,
-            accent = AccentEmerald
-        )
-        SettingsGroup {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenDownloads)
-                    .padding(horizontal = 18.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(AccentEmerald.copy(alpha = 0.13f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.Download, contentDescription = null, tint = AccentEmerald)
-                }
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Downloads & cache", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Offline tracks, active downloads and storage limits", color = TextSecondary, fontSize = 12.sp)
-                }
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
-            }
-        }
+        SmartStorageSection(preferencesManager, onOpenDownloads)
 
         SettingsSectionTitle(
             title = "ACCOUNT",
@@ -363,7 +337,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSectionTitle(
+internal fun SettingsSectionTitle(
     title: String,
     subtitle: String,
     icon: ImageVector,
@@ -384,7 +358,7 @@ private fun SettingsSectionTitle(
 }
 
 @Composable
-private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -396,7 +370,7 @@ private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun SettingsRowDivider() {
+internal fun SettingsRowDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(start = 72.dp, end = 18.dp),
         color = SkCardBorder,
@@ -405,7 +379,7 @@ private fun SettingsRowDivider() {
 }
 
 @Composable
-private fun SettingsToggleRow(
+internal fun SettingsToggleRow(
     title: String,
     subtitle: String,
     icon: ImageVector,

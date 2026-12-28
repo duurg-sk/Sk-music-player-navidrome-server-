@@ -17,6 +17,7 @@ import fr.flal.navipk.api.isYoutube
 import fr.flal.navipk.api.youtubeId
 import fr.flal.navipk.api.youtube.YoutubeClient
 import fr.flal.navipk.data.CacheManager
+import fr.flal.navipk.data.MusicLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -231,6 +232,7 @@ object PlayerManager {
                 val queue = _state.value.queue
                 val index = controller.currentMediaItemIndex
                 val song = queue.getOrNull(index) ?: _state.value.currentSong
+                countPlay(song, controller.currentPosition)
                 Log.d("PlayerManager", "Autoplay poll: playing=${song?.title}, controllerCount=${controller.mediaItemCount}, stateCount=${queue.size}, index=$index")
                 SmartAutoplayManager.onTrackChanged(song, queue, index)
                 persistQueueSnapshot()
@@ -248,6 +250,31 @@ object PlayerManager {
                     sendPlaybackReport(song, "playing", lastReportedPositionMs)
                 }
             }
+        }
+    }
+
+    private var countedSongId: String? = null
+    private var listenedMs = 0L
+    private var lastTickPosition = 0L
+    private var playCounted = false
+
+    /** Feeds Smart Downloads: a play counts after about 30 s, or half of a shorter track. */
+    private fun countPlay(song: Song?, positionMs: Long) {
+        if (song == null || song.isYoutube) return
+        // A large jump back to the start means the track is being played again.
+        val restarted = playCounted && positionMs < 10_000L && lastTickPosition > positionMs
+        if (song.id != countedSongId || restarted) {
+            countedSongId = song.id
+            listenedMs = 0L
+            playCounted = false
+        }
+        lastTickPosition = positionMs
+        if (playCounted) return
+        listenedMs += 10_000L
+        val half = (song.duration ?: 60) * 500L
+        if (listenedMs >= minOf(30_000L, half)) {
+            playCounted = true
+            scope.launch { runCatching { MusicLibrary.recordPlay(song) } }
         }
     }
 
@@ -317,6 +344,8 @@ object PlayerManager {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 Log.e("PlayerManager", "ExoPlayer playback error: ${error.message}", error)
                 val song = _state.value.currentSong ?: return
+                // The retry must not replay a bad cached response (such as a server error body).
+                if (!song.isYoutube) StreamCache.invalidate(song.id)
                 val attempts = automaticRetryAttempts[song.id] ?: 0
                 if (attempts < 1) {
                     automaticRetryAttempts[song.id] = attempts + 1

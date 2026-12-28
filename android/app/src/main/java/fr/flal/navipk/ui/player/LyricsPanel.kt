@@ -26,17 +26,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.flal.navipk.api.Song
-import fr.flal.navipk.api.SubsonicClient
-import fr.flal.navipk.api.isYoutube
-import com.google.gson.JsonParser
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
-import fr.flal.navipk.player.LrcParser
 import fr.flal.navipk.player.LyricLine
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import fr.flal.navipk.data.MusicLibrary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 
 @Composable
 fun LyricsPanel(
@@ -49,48 +47,33 @@ fun LyricsPanel(
     var lines by remember(song?.id) { mutableStateOf<List<LyricLine>>(emptyList()) }
     var loading by remember(song?.id) { mutableStateOf(false) }
     var error by remember(song?.id) { mutableStateOf(false) }
+    var reload by remember(song?.id) { mutableIntStateOf(0) }
+    var removed by remember(song?.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(song?.id) {
+    LaunchedEffect(song?.id, reload) {
         lines = emptyList()
         error = false
+        removed = false
         val current = song ?: return@LaunchedEffect
         loading = true
         try {
-            if (!current.isYoutube) {
-                try {
-                    val response = withContext(Dispatchers.IO) {
-                        SubsonicClient.getApi().getLyricsBySongId(current.id).subsonicResponse
-                    }
-                    val structured = response.lyricsList?.structuredLyrics
-                        ?.firstOrNull { it.synced == true && !it.line.isNullOrEmpty() }
-                    val parsed = structured?.line.orEmpty().mapNotNull { lyric ->
-                        val text = lyric.value?.trim().orEmpty()
-                        val start = lyric.start
-                        if (text.isBlank() || start == null) null else LyricLine(start, text)
-                    }
-                    lines = if (parsed.isNotEmpty()) parsed else {
-                        val plain = response.lyricsList?.lyrics?.value.orEmpty()
-                        LrcParser.parse(plain).ifEmpty {
-                            plain.lineSequence().map { LyricLine(Long.MAX_VALUE, it) }.filter { it.text.isNotBlank() }.toList()
-                        }
-                    }
-                    if (lines.isEmpty()) {
-                        val fallback = withContext(Dispatchers.IO) {
-                            SubsonicClient.getApi().getLyrics(artist = current.artist, title = current.title).subsonicResponse
-                        }
-                        val plain = fallback.lyrics?.value.orEmpty()
-                        lines = LrcParser.parse(plain).ifEmpty {
-                            plain.lineSequence().map { LyricLine(Long.MAX_VALUE, it) }.filter { it.text.isNotBlank() }.toList()
-                        }
-                    }
-                } catch (_: Exception) {
-                    // A missing server lyric is not fatal; try the optional online lookup below.
+            val cached = MusicLibrary.cachedLyrics(current.id)
+            if (cached != null) {
+                lines = cached
+                loading = false
+                // Show the saved copy at once, then pick up changes on the server.
+                if (MusicLibrary.lyricsAreStale(current.id)) {
+                    val fresh = MusicLibrary.fetchLyrics(current)
+                    if (fresh.isNotEmpty()) lines = fresh
                 }
+            } else {
+                lines = MusicLibrary.fetchLyrics(current)
             }
-            if (lines.isEmpty()) lines = lookupLrcLib(current)
-            error = lines.isEmpty()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
-            error = true
+            error = lines.isEmpty()
         } finally {
             loading = false
         }
@@ -109,13 +92,27 @@ fun LyricsPanel(
         modifier = modifier.fillMaxWidth().heightIn(min = 240.dp, max = 520.dp)
     ) {
         item {
-            Text(
-                "LYRICS",
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.4.sp
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "LYRICS",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.4.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (song != null && !loading && (lines.isNotEmpty() || removed)) {
+                    TextButton(onClick = {
+                        if (removed) reload++
+                        else scope.launch {
+                            MusicLibrary.removeLyrics(song.id)
+                            removed = true
+                        }
+                    }) {
+                        Text(if (removed) "Fetch again" else "Remove saved copy", fontSize = 11.sp)
+                    }
+                }
+            }
         }
         when {
             loading -> item { CircularProgressIndicator() }
@@ -151,42 +148,3 @@ fun LyricsPanel(
     }
 }
 
-
-private val lyricsHttpClient = OkHttpClient.Builder()
-    .callTimeout(12, TimeUnit.SECONDS)
-    .connectTimeout(8, TimeUnit.SECONDS)
-    .build()
-
-/** Optional LRCLIB fallback for YouTube tracks and tracks without server lyrics. */
-private suspend fun lookupLrcLib(song: Song): List<LyricLine> = withContext(Dispatchers.IO) {
-    val title = URLEncoder.encode(song.title, Charsets.UTF_8.name())
-    val artist = URLEncoder.encode(song.artist.orEmpty(), Charsets.UTF_8.name())
-    val url = "https://lrclib.net/api/search?track_name=$title&artist_name=$artist"
-    val request = Request.Builder()
-        .url(url)
-        .header("User-Agent", "SKMusicPlayer/1.5.1")
-        .header("Accept", "application/json")
-        .build()
-    lyricsHttpClient.newCall(request).execute().use { response ->
-        if (!response.isSuccessful) return@withContext emptyList()
-        val body = response.body?.string().orEmpty()
-        if (body.isBlank()) return@withContext emptyList()
-        val candidates = JsonParser.parseString(body).asJsonArray.mapNotNull { item ->
-            item.takeIf { it.isJsonObject }?.asJsonObject
-        }
-        val duration = song.duration?.toDouble()
-        val best = candidates.sortedBy { candidate ->
-            val candidateDuration = candidate.get("duration")?.takeIf { it.isJsonPrimitive }?.asDouble
-            if (duration != null && candidateDuration != null) kotlin.math.abs(duration - candidateDuration)
-            else Double.MAX_VALUE
-        }.firstOrNull { candidate ->
-            candidate.get("syncedLyrics")?.takeIf { it.isJsonPrimitive }?.asString?.isNotBlank() == true ||
-                candidate.get("plainLyrics")?.takeIf { it.isJsonPrimitive }?.asString?.isNotBlank() == true
-        } ?: return@withContext emptyList()
-        val synced = best.get("syncedLyrics")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-        val plain = best.get("plainLyrics")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-        LrcParser.parse(synced).ifEmpty {
-            plain.lineSequence().map { LyricLine(0L, it) }.filter { it.text.isNotBlank() }.toList()
-        }
-    }
-}

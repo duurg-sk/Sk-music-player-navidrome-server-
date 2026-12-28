@@ -27,8 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.flal.navipk.api.Song
-import fr.flal.navipk.api.SubsonicClient
 import fr.flal.navipk.player.PlayerManager
+import fr.flal.navipk.data.MusicLibrary
+import kotlinx.coroutines.CancellationException
 import fr.flal.navipk.ui.components.LibrarySection
 import fr.flal.navipk.ui.components.LibrarySegmentedSwitcher
 import fr.flal.navipk.ui.theme.*
@@ -56,40 +57,27 @@ fun SongsScreen(
     var sortOption by remember { mutableStateOf(SongSortOption.TITLE_ASC) }
     val scope = rememberCoroutineScope()
 
-    fun loadSongs() {
+    fun loadSongs(force: Boolean = true) {
         scope.launch {
             isLoading = true
             loadError = null
             try {
-                val api = SubsonicClient.getApi()
-                val allSongs = LinkedHashMap<String, Song>()
-                val pageSize = 500
-                var offset = 0
-                while (true) {
-                    // Navidrome does not implement getSongList2. Its documented
-                    // full-library sync path is search3 with an empty query.
-                    val response = api.search3(
-                        query = "",
-                        artistCount = 0,
-                        albumCount = 0,
-                        songCount = pageSize,
-                        songOffset = offset
-                    )
-                    val body = response.subsonicResponse
-                    if (body.status != "ok") {
-                        throw IllegalStateException(body.error?.message ?: "The server could not load the song catalogue.")
-                    }
-                    val page = body.searchResult3?.song.orEmpty()
-                    if (page.isEmpty()) break
-                    val previousCount = allSongs.size
-                    page.forEach { song -> allSongs.putIfAbsent(song.id, song) }
-                    if (allSongs.size == previousCount || page.size < pageSize) break
-                    offset += page.size
+                // Show the saved catalogue first; contact the server only when it is old.
+                val cached = MusicLibrary.cachedSongs()
+                if (cached.isNotEmpty()) {
+                    songs = cached
+                    isLoading = false
+                    if (!force && !MusicLibrary.needsSync()) return@launch
                 }
-                songs = allSongs.values.toList()
+                songs = MusicLibrary.sync().ifEmpty { cached }
                 if (songs.isEmpty()) loadError = "Your server returned an empty song catalogue."
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                loadError = e.localizedMessage ?: "Could not load your songs. Check your connection and try again."
+                // Keep showing saved songs when the server is unreachable.
+                if (songs.isEmpty()) {
+                    loadError = e.localizedMessage ?: "Could not load your songs. Check your connection and try again."
+                }
             } finally {
                 isLoading = false
             }
@@ -97,7 +85,7 @@ fun SongsScreen(
     }
 
     LaunchedEffect(Unit) {
-        loadSongs()
+        loadSongs(force = false)
     }
 
     val displayedSongs = remember(songs, searchQuery, sortOption) {

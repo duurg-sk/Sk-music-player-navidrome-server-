@@ -119,11 +119,33 @@ class PreferencesManager(context: Context) {
         }
     }
 
-    fun getMaxCacheSizeMb(): Int = prefs.getInt("max_cache_size_mb", 1024)
+    // Smart Downloads (opt-in)
+    fun isSmartDownloadsEnabled(): Boolean = prefs.getBoolean("smart_dl_enabled", false)
+    fun setSmartDownloadsEnabled(value: Boolean) = prefs.edit().putBoolean("smart_dl_enabled", value).apply()
+    fun getSmartMaxMb(): Int = prefs.getInt("smart_dl_max_mb", 2048)
+    fun setSmartMaxMb(value: Int) = prefs.edit().putInt("smart_dl_max_mb", value).apply()
+    fun getSmartMaxSongs(): Int = prefs.getInt("smart_dl_max_songs", 200)
+    fun setSmartMaxSongs(value: Int) = prefs.edit().putInt("smart_dl_max_songs", value).apply()
+    fun getSmartMinPlays(): Int = prefs.getInt("smart_dl_min_plays", 5)
+    fun setSmartMinPlays(value: Int) = prefs.edit().putInt("smart_dl_min_plays", value).apply()
+    fun isSmartWifiOnly(): Boolean = prefs.getBoolean("smart_dl_wifi_only", true)
+    fun setSmartWifiOnly(value: Boolean) = prefs.edit().putBoolean("smart_dl_wifi_only", value).apply()
+    fun isSmartRecentEnabled(): Boolean = prefs.getBoolean("smart_dl_recent", true)
+    fun setSmartRecentEnabled(value: Boolean) = prefs.edit().putBoolean("smart_dl_recent", value).apply()
+    fun isSmartFrequentEnabled(): Boolean = prefs.getBoolean("smart_dl_frequent", true)
+    fun setSmartFrequentEnabled(value: Boolean) = prefs.edit().putBoolean("smart_dl_frequent", value).apply()
+    fun isSmartCleanupEnabled(): Boolean = prefs.getBoolean("smart_dl_cleanup", true)
+    fun setSmartCleanupEnabled(value: Boolean) = prefs.edit().putBoolean("smart_dl_cleanup", value).apply()
 
-    fun setMaxCacheSizeMb(sizeMb: Int) {
-        prefs.edit().putInt("max_cache_size_mb", sizeMb).apply()
-    }
+    // Temporary caches
+    fun isAudioCacheEnabled(): Boolean = prefs.getBoolean("audio_cache_enabled", true)
+    fun setAudioCacheEnabled(value: Boolean) = prefs.edit().putBoolean("audio_cache_enabled", value).apply()
+    fun getAudioCacheMb(): Int = prefs.getInt("audio_cache_mb", 512)
+    fun setAudioCacheMb(value: Int) = prefs.edit().putInt("audio_cache_mb", value).apply()
+    fun isAutoCleanupEnabled(): Boolean = prefs.getBoolean("cache_auto_cleanup", true)
+    fun setAutoCleanupEnabled(value: Boolean) = prefs.edit().putBoolean("cache_auto_cleanup", value).apply()
+    fun getArtworkCacheMb(): Int = prefs.getInt("artwork_cache_mb", 256)
+    fun setArtworkCacheMb(value: Int) = prefs.edit().putInt("artwork_cache_mb", value).apply()
 
     fun getDismissedVersion(): String = prefs.getString("dismissed_update_version", "") ?: ""
 

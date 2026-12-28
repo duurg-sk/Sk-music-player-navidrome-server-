@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Search
@@ -23,6 +24,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import fr.flal.navipk.data.CacheManager
+import fr.flal.navipk.data.LyricsHit
+import fr.flal.navipk.data.MusicLibrary
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +68,9 @@ fun SearchScreen(
     var hasSearched by remember { mutableStateOf(false) }
     var searchSource by rememberSaveable { mutableStateOf("navidrome") }
     var ytSongs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var lyricHits by remember { mutableStateOf<List<LyricsHit>>(emptyList()) }
+    val lyricsRevision by MusicLibrary.revision.collectAsState()
+    val downloadedIds by CacheManager.cachedSongIds.collectAsState()
     var isResolvingUrls by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -69,6 +79,23 @@ fun SearchScreen(
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
         keyboardController?.show()
+    }
+
+    // Lyrics are searched on the device, so matches appear even when the server is unreachable.
+    LaunchedEffect(query, searchSource, lyricsRevision) {
+        val term = query.trim()
+        if (term.length < 2 || searchSource != "navidrome") {
+            lyricHits = emptyList()
+            return@LaunchedEffect
+        }
+        delay(250)
+        lyricHits = try {
+            MusicLibrary.searchLyrics(term)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     LaunchedEffect(query, searchSource, retryTrigger) {
@@ -111,7 +138,16 @@ fun SearchScreen(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            searchError = e.localizedMessage ?: "Search failed. Check your connection and try again."
+            // Offline: fall back to title, artist and album matches in the saved library.
+            val offline = if (searchSource == "navidrome") {
+                runCatching {
+                    MusicLibrary.cachedSongs().filter { s ->
+                        listOfNotNull(s.title, s.artist, s.album).any { it.contains(term, ignoreCase = true) }
+                    }.take(30)
+                }.getOrDefault(emptyList())
+            } else emptyList()
+            if (offline.isNotEmpty()) songs = offline
+            else searchError = e.localizedMessage ?: "Search failed. Check your connection and try again."
         } finally {
             if (currentCoroutineContext().isActive) isLoading = false
         }
@@ -228,12 +264,12 @@ fun SearchScreen(
 
         Box(modifier = Modifier.fillMaxSize()) {
             when {
-                isLoading -> {
+                isLoading && lyricHits.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = AccentBlue)
                     }
                 }
-                searchError != null -> {
+                searchError != null && lyricHits.isEmpty() -> {
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -266,7 +302,8 @@ fun SearchScreen(
                         )
                     }
                 }
-                searchSource == "navidrome" && artists.isEmpty() && albums.isEmpty() && songs.isEmpty() -> {
+                searchSource == "navidrome" && artists.isEmpty() && albums.isEmpty() && songs.isEmpty() &&
+                    lyricHits.isEmpty() -> {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
                             "No results for \"$query\"",
@@ -425,17 +462,58 @@ fun SearchScreen(
                                             contentScale = ContentScale.Crop
                                         )
                                     },
-                                    trailingContent = {
-                                        song.duration?.let {
+                                    trailingContent = { SongTrailing(song, song.id in downloadedIds) },
+                                    modifier = Modifier.clickable {
+                                        onPlaySong(song, songs)
+                                    }
+                                )
+                            }
+                        }
+
+                        if (lyricHits.isNotEmpty()) {
+                            item {
+                                Text(
+                                    "Lyrics",
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AccentBlue,
+                                    modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp)
+                                )
+                            }
+                            items(lyricHits, key = { "lyrics:" + it.song.id }) { hit ->
+                                ListItem(
+                                    colors = ListItemDefaults.colors(
+                                        containerColor = Color.Transparent,
+                                        headlineColor = TextPrimary,
+                                        supportingColor = TextSecondary
+                                    ),
+                                    headlineContent = {
+                                        Text(hit.song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    supportingContent = {
+                                        Column {
+                                            hit.song.artist?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                             Text(
-                                                formatDuration(it),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = TextSecondary
+                                                highlighted(hit, AccentBlue),
+                                                fontSize = 12.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     },
+                                    leadingContent = {
+                                        AsyncImage(
+                                            model = hit.song.coverArtUrl(100),
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(10.dp)),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    },
+                                    trailingContent = { SongTrailing(hit.song, hit.song.id in downloadedIds) },
                                     modifier = Modifier.clickable {
-                                        onPlaySong(song, songs)
+                                        onPlaySong(hit.song, lyricHits.map { it.song })
                                     }
                                 )
                             }
@@ -449,6 +527,44 @@ fun SearchScreen(
                     CircularProgressIndicator(color = AccentBlue)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SongTrailing(song: Song, downloaded: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (downloaded) {
+            Icon(
+                Icons.Default.DownloadDone,
+                contentDescription = "Downloaded",
+                tint = AccentEmerald,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        song.duration?.let {
+            Text(formatDuration(it), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
+    }
+}
+
+/** The matching lyric excerpt with the matched words emphasised. */
+private fun highlighted(hit: LyricsHit, color: Color): AnnotatedString = buildAnnotatedString {
+    var text = hit.match.excerpt
+    // Start near the first match so it is not cut off in long lines.
+    val first = hit.match.highlights.firstOrNull()?.first ?: 0
+    var cut = 0
+    if (first > 40) {
+        cut = text.lastIndexOf(' ', first - 20).coerceAtLeast(0)
+        text = "…" + text.substring(cut)
+        cut -= 1
+    }
+    append(text)
+    for (range in hit.match.highlights) {
+        val start = range.first - cut
+        val end = range.last + 1 - cut
+        if (start >= 0 && end <= text.length) {
+            addStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold), start, end)
         }
     }
 }

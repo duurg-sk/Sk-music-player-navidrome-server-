@@ -85,6 +85,11 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.session)
     implementation(libs.media3.ui)
+    // Streaming cache
+    implementation(libs.media3.datasource)
+    implementation(libs.media3.database)
+    // Background Smart Downloads and lyrics indexing
+    implementation(libs.androidx.work.runtime)
     // Navigation
     implementation(libs.androidx.navigation.compose)
     // ViewModel Compose

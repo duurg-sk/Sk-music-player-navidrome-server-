@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import fr.flal.navipk.MainActivity
+import fr.flal.navipk.data.PreferencesManager
 
 class PlaybackService : MediaSessionService() {
 
@@ -26,7 +27,9 @@ class PlaybackService : MediaSessionService() {
             .setReadTimeoutMs(30_000)
             .setAllowCrossProtocolRedirects(true)
 
-        val dataSourceFactory = DefaultDataSource.Factory(this, httpDataSourceFactory)
+        // The service can be started without the activity (for example from a media button).
+        StreamCache.init(this, PreferencesManager(this))
+        val dataSourceFactory = StreamCache.dataSourceFactory(DefaultDataSource.Factory(this, httpDataSourceFactory))
 
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))

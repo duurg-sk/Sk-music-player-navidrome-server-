@@ -57,6 +57,8 @@ object SubsonicClient {
             .create(SubsonicApi::class.java)
     }
 
+    fun isConfigured(): Boolean = api != null
+
     fun getApi(): SubsonicApi {
         return api ?: throw IllegalStateException("SubsonicClient not configured. Call configure() first.")
     }

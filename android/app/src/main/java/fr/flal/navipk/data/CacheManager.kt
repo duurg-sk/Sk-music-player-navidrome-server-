@@ -29,7 +29,7 @@ import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-enum class DownloadState { DOWNLOADING, DONE, ERROR }
+enum class DownloadState { DOWNLOADING, PAUSED, DONE, ERROR }
 
 data class DownloadProgress(val downloadedBytes: Long, val totalBytes: Long) {
     val fraction: Float get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else 0f
@@ -47,8 +47,12 @@ data class CacheEntry(
     val fileName: String,
     val cachedAt: Long,
     // Older index.json files do not contain this field; loadIndex migrates them.
-    val lastAccessedAt: Long = cachedAt
+    val lastAccessedAt: Long = cachedAt,
+    // False (also for older entries) means the user downloaded it: never removed automatically.
+    val smart: Boolean = false
 )
+
+private data class PendingDownload(val song: Song, val paused: Boolean)
 
 object CacheManager {
 
@@ -65,7 +69,13 @@ object CacheManager {
     val downloadProgress: StateFlow<Map<String, DownloadProgress>> = _downloadProgress.asStateFlow()
     private val _downloadTasks = MutableStateFlow<Map<String, Song>>(emptyMap())
     val downloadTasks: StateFlow<Map<String, Song>> = _downloadTasks.asStateFlow()
-    @Volatile private var maxCacheSizeBytes: Long = 1024L * 1024L * 1024L
+    private const val SPACE_RESERVE_BYTES = 200L * 1024L * 1024L
+    private lateinit var pendingFile: File
+    // Manual downloads that have not finished, persisted so they survive a restart.
+    private val pending = java.util.LinkedHashMap<String, PendingDownload>()
+    private val pausedIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    // Smart downloads the user explicitly asked for while they were still in progress.
+    private val keepIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     @Volatile private var currentlyPlayingSongId: String? = null
 
     private val _cachedSongIds = MutableStateFlow<Set<String>>(emptySet())
@@ -82,18 +92,59 @@ object CacheManager {
         .callTimeout(10, TimeUnit.MINUTES)
         .build()
 
-    fun init(context: Context, maxCacheSizeMb: Int = 1024) {
-        cacheDir = File(context.filesDir, "audio_cache")
-        cacheDir.mkdirs()
-        indexFile = File(cacheDir, "index.json")
-        setMaxCacheSizeMb(maxCacheSizeMb)
+    @Synchronized
+    fun init(context: Context) {
+        if (::cacheDir.isInitialized) return
+        val dir = File(context.filesDir, "audio_cache")
+        dir.mkdirs()
+        cacheDir = dir
+        indexFile = File(dir, "index.json")
+        pendingFile = File(dir, "pending.json")
         loadIndex()
-        enforceCacheLimit()
+        loadPending()
     }
 
-    fun setMaxCacheSizeMb(sizeMb: Int) {
-        maxCacheSizeBytes = if (sizeMb <= 0) 0L else sizeMb.toLong() * 1024L * 1024L
-        enforceCacheLimit()
+    private fun loadPending() {
+        if (pendingFile.exists()) {
+            runCatching {
+                val type = object : TypeToken<List<PendingDownload>>() {}.type
+                val loaded: List<PendingDownload> = gson.fromJson(pendingFile.readText(), type)
+                synchronized(pending) { loaded.forEach { pending[it.song.id] = it } }
+            }
+        }
+        // Drop partial files that nothing will resume.
+        val keep = synchronized(pending) { pending.keys.map { safeName(it) }.toSet() }
+        cacheDir.listFiles { f -> f.name.endsWith(".part") }?.forEach { f ->
+            val base = f.name.removeSuffix(".part").substringBeforeLast('.')
+            if (base !in keep && System.currentTimeMillis() - f.lastModified() > 2 * 86_400_000L) f.delete()
+        }
+    }
+
+    private fun safeName(songId: String) = songId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+    private fun updatePending(change: (java.util.LinkedHashMap<String, PendingDownload>) -> Unit) {
+        synchronized(pending) {
+            change(pending)
+            runCatching { writeAtomically(pendingFile, gson.toJson(pending.values.toList())) }
+        }
+    }
+
+    private fun writeAtomically(file: File, text: String) {
+        val temp = File(file.path + ".tmp")
+        temp.writeText(text)
+        if (!temp.renameTo(file)) { file.writeText(text); temp.delete() }
+    }
+
+    /** Call once the server client is configured: restarts interrupted manual downloads. */
+    fun resumePendingDownloads() {
+        val waiting = synchronized(pending) { pending.values.toList() }
+        for (item in waiting) {
+            if (item.paused) {
+                pausedIds.add(item.song.id)
+                _downloadTasks.value = _downloadTasks.value + (item.song.id to item.song)
+                _downloadStates.value = _downloadStates.value + (item.song.id to DownloadState.PAUSED)
+            } else enqueueDownload(item.song)
+        }
     }
 
     private fun loadIndex() {
@@ -131,9 +182,11 @@ object CacheManager {
     }
 
     private fun saveIndex() {
-        val snapshot = synchronized(index) { index.toMap() }
-        indexFile.writeText(gson.toJson(snapshot))
-        _cachedSongIds.value = snapshot.keys
+        synchronized(index) {
+            val snapshot = index.toMap()
+            runCatching { writeAtomically(indexFile, gson.toJson(snapshot)) }
+            _cachedSongIds.value = snapshot.keys
+        }
     }
 
     fun getPlaybackUri(songId: String): String {
@@ -159,43 +212,93 @@ object CacheManager {
             true
         }
         if (updated) saveIndex()
-        enforceCacheLimit()
     }
 
     /** Starts a download independently of any UI/composition lifecycle. */
     fun enqueueDownload(song: Song) {
         if (song.isYoutube) return
-        activeDownloads[song.id]?.let { existing ->
-            if (existing.isCompleted) activeDownloads.remove(song.id, existing)
-            else return
-        }
-        val job = downloadScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { downloadSong(song) }
-        if (activeDownloads.putIfAbsent(song.id, job) != null) {
-            job.cancel()
+        if (keep(song.id)) {
+            updatePending { it.remove(song.id) }
             return
         }
+        pausedIds.remove(song.id)
+        updatePending { it[song.id] = PendingDownload(song, paused = false) }
+        launchDownload(song, smart = false)
+    }
+
+    /** Used by the Smart Downloads worker; returns the job so it can be awaited or cancelled. */
+    fun enqueueSmartDownload(song: Song): kotlinx.coroutines.Job? {
+        if (song.isYoutube || synchronized(index) { index.containsKey(song.id) }) return null
+        // Never take over a manual or paused download.
+        if (synchronized(pending) { pending.containsKey(song.id) } || activeDownloads.containsKey(song.id)) return null
+        return launchDownload(song, smart = true)
+    }
+
+    /** Turns a smart download into a manual one, which is never removed automatically. */
+    fun keep(songId: String): Boolean {
+        val found = synchronized(index) {
+            val entry = index[songId] ?: return@synchronized false
+            index[songId] = entry.copy(smart = false)
+            true
+        }
+        if (found) saveIndex() else if (activeDownloads.containsKey(songId)) keepIds.add(songId)
+        return found
+    }
+
+    private fun launchDownload(song: Song, smart: Boolean): kotlinx.coroutines.Job? {
+        activeDownloads[song.id]?.let { existing ->
+            if (existing.isCompleted) activeDownloads.remove(song.id, existing)
+            else return null
+        }
+        val job = downloadScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { downloadSong(song, smart) }
+        if (activeDownloads.putIfAbsent(song.id, job) != null) {
+            job.cancel()
+            return null
+        }
         _downloadTasks.value = _downloadTasks.value + (song.id to song)
+        _downloadStates.value = _downloadStates.value - song.id
         job.invokeOnCompletion {
             val wasCurrentJob = activeDownloads.remove(song.id, job)
             if (wasCurrentJob) {
-                if (_downloadStates.value[song.id] != DownloadState.ERROR) {
+                val state = _downloadStates.value[song.id]
+                if (state != DownloadState.ERROR && state != DownloadState.PAUSED) {
                     _downloadTasks.value = _downloadTasks.value - song.id
                 }
-                if (_downloadStates.value[song.id] != DownloadState.DOWNLOADING) {
+                if (state != DownloadState.DOWNLOADING) {
                     _downloadProgress.value = _downloadProgress.value - song.id
                 }
             }
         }
         job.start()
+        return job
+    }
+
+    fun pauseDownload(songId: String) {
+        val song = _downloadTasks.value[songId] ?: return
+        pausedIds.add(songId)
+        _downloadStates.value = _downloadStates.value + (songId to DownloadState.PAUSED)
+        updatePending { it[songId] = PendingDownload(song, paused = true) }
+        activeDownloads.remove(songId)?.cancel()
+        activeCalls.remove(songId)?.cancel()
+    }
+
+    fun resumeDownload(song: Song) {
+        _downloadStates.value = _downloadStates.value - song.id
+        enqueueDownload(song)
     }
 
     fun cancelDownload(songId: String) {
-        activeCalls.remove(songId)?.cancel()
+        pausedIds.remove(songId)
+        keepIds.remove(songId)
+        updatePending { it.remove(songId) }
         activeDownloads[songId]?.cancel()
+        activeCalls.remove(songId)?.cancel()
         _downloadStates.value = _downloadStates.value - songId
         _downloadErrors.value = _downloadErrors.value - songId
         _downloadProgress.value = _downloadProgress.value - songId
         _downloadTasks.value = _downloadTasks.value - songId
+        cacheDir.listFiles { f -> f.name.startsWith(safeName(songId) + ".") && f.name.endsWith(".part") }
+            ?.forEach { it.delete() }
     }
 
     fun retryDownload(song: Song) {
@@ -210,10 +313,14 @@ object CacheManager {
         songs.filterNot { it.isYoutube }.forEach(::enqueueDownload)
     }
 
-    suspend fun downloadSong(song: Song) {
+    suspend fun downloadSong(song: Song, smart: Boolean = false) {
         if (song.isYoutube) return
         downloadMutex.withLock {
-            if (synchronized(index) { index.containsKey(song.id) }) return
+            if (synchronized(index) { index.containsKey(song.id) }) {
+                updatePending { it.remove(song.id) }
+                return
+            }
+            if (song.id in pausedIds) return
             _downloadErrors.value = _downloadErrors.value - song.id
             _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DOWNLOADING)
 
@@ -229,7 +336,7 @@ object CacheManager {
                 val suffix = youtubeStream?.suffix
                     ?: (song.suffix ?: "mp3").lowercase().filter { it.isLetterOrDigit() }.ifBlank { "mp3" }
                 val expectedMime = youtubeStream?.mimeType.orEmpty()
-                val safeId = song.id.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val safeId = safeName(song.id)
                 val fileName = "$safeId.$suffix"
                 val target = File(cacheDir, fileName)
                 val temp = File(cacheDir, "$fileName.part")
@@ -237,7 +344,9 @@ object CacheManager {
                 tempFile = temp
 
                 withContext(Dispatchers.IO) {
-                    temp.delete()
+                    if (cacheDir.usableSpace < (song.size ?: 0L) + SPACE_RESERVE_BYTES) {
+                        throw IllegalStateException("Not enough free storage on this device.")
+                    }
                     suspend fun downloadFrom(streamUrl: String) {
                         val requestBuilder = Request.Builder().url(streamUrl)
                         if (song.isYoutube) requestBuilder
@@ -246,22 +355,41 @@ object CacheManager {
                             .header("Origin", "https://www.youtube.com")
                             .header("Accept", "*/*")
                             .header("Accept-Encoding", "identity")
+                        // Continue a partial Navidrome file when the server honours ranges.
+                        val resumeFrom = if (!song.isYoutube && temp.exists()) temp.length() else 0L
+                        if (resumeFrom > 0L) requestBuilder.header("Range", "bytes=$resumeFrom-")
                         val call = httpClient.newCall(requestBuilder.build())
                         activeCalls[song.id] = call
                         try {
                             call.execute().use { response ->
                             if (response.code == 403 && song.isYoutube) throw YoutubeForbiddenException()
+                            if (response.code == 416) {
+                                temp.delete()
+                                throw IllegalStateException("The partial download was out of date. Please retry.")
+                            }
                             if (!response.isSuccessful) throw IllegalStateException("Download failed (HTTP ${response.code})")
                             val body = response.body ?: throw IllegalStateException("The server returned an empty audio file")
                             val contentType = body.contentType()?.let { "${it.type}/${it.subtype}" }?.lowercase().orEmpty()
+                            // Subsonic reports errors as HTTP 200 with a JSON or XML body.
+                            if (!song.isYoutube && (contentType.endsWith("json") || contentType.endsWith("xml"))) {
+                                throw IllegalStateException("The server returned an error instead of audio.")
+                            }
                             if (song.isYoutube && contentType.isNotBlank() && !contentType.startsWith("audio/") &&
                                 contentType !in setOf("video/webm", "video/mp4", "application/octet-stream")) {
                                 throw IllegalStateException("YouTube returned $contentType instead of audio. The response was rejected.")
                             }
-                            val total = body.contentLength()
-                            var downloaded = 0L
+                            val append = response.code == 206 && resumeFrom > 0L &&
+                                response.header("Content-Range")?.startsWith("bytes $resumeFrom-") == true
+                            if (response.code == 206 && !append) {
+                                temp.delete()
+                                throw IllegalStateException("The server resumed at the wrong position. Please retry.")
+                            }
+                            val length = body.contentLength()
+                            var downloaded = if (append) resumeFrom else 0L
+                            val total = if (length >= 0L) length + downloaded else length
+                            var reported = 0L
                             val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                            temp.outputStream().buffered().use { output ->
+                            java.io.FileOutputStream(temp, append).buffered().use { output ->
                                 body.byteStream().use { input ->
                                     while (true) {
                                         currentCoroutineContext().ensureActive()
@@ -269,11 +397,15 @@ object CacheManager {
                                         if (count < 0) break
                                         output.write(buffer, 0, count)
                                         downloaded += count
-                                        _downloadProgress.value = _downloadProgress.value +
-                                            (song.id to DownloadProgress(downloaded, total))
+                                        if (downloaded - reported >= 128 * 1024 || downloaded == total) {
+                                            reported = downloaded
+                                            _downloadProgress.value = _downloadProgress.value +
+                                                (song.id to DownloadProgress(downloaded, total))
+                                        }
                                     }
                                 }
                             }
+                            if (total >= 0L && downloaded < total) throw java.io.IOException("The download was interrupted.")
                             }
                         } finally {
                             activeCalls.remove(song.id, call)
@@ -306,21 +438,24 @@ object CacheManager {
                     suffix = suffix,
                     fileName = fileName,
                     cachedAt = now,
-                    lastAccessedAt = now
+                    lastAccessedAt = now,
+                    smart = smart && !keepIds.remove(song.id)
                 )
                 synchronized(index) { index[song.id] = entry }
                 saveIndex()
+                updatePending { it.remove(song.id) }
                 _downloadStates.value = _downloadStates.value + (song.id to DownloadState.DONE)
                 _downloadErrors.value = _downloadErrors.value - song.id
-                enforceCacheLimit()
             } catch (e: CancellationException) {
-                tempFile?.delete()
+                if (song.id !in pausedIds) tempFile?.delete()
                 if (!synchronized(index) { index.containsKey(song.id) }) targetFile?.delete()
                 throw e
             } catch (e: Exception) {
-                tempFile?.delete()
+                // Keep a partial Navidrome file so Retry can resume it.
+                if (song.isYoutube) tempFile?.delete()
                 if (!synchronized(index) { index.containsKey(song.id) }) targetFile?.delete()
                 currentCoroutineContext().ensureActive()
+                keepIds.remove(song.id)
                 android.util.Log.e("CacheManager", "Download failed for ${song.title} (${song.id})", e)
                 _downloadErrors.value = _downloadErrors.value + (song.id to (e.message ?: e.javaClass.simpleName))
                 _downloadStates.value = _downloadStates.value + (song.id to DownloadState.ERROR)
@@ -360,34 +495,30 @@ object CacheManager {
         _downloadStates.value = _downloadStates.value - songId
     }
 
+    /** Removes every downloaded file, manual ones included. Only call after the user confirms. */
     fun clearCache() {
-        // Explicit user action means clear every cached entry, including the current one.
         synchronized(index) { index.keys.toList() }.forEach { removeSong(it) }
     }
 
-    fun getCacheSizeBytes(): Long {
-        return synchronized(index) { index.values.toList() }.sumOf { entry ->
-            File(cacheDir, entry.fileName).let { if (it.exists()) it.length() else 0L }
-        }
+    fun removeSmartDownloads() {
+        synchronized(index) { index.values.filter { it.smart }.map { it.songId } }
+            .filter { it != currentlyPlayingSongId }
+            .forEach { removeSong(it) }
     }
 
-    fun enforceCacheLimit() {
-        val limit = maxCacheSizeBytes
-        if (limit > 0L) evictToLimit(limit)
+    /** Removes a file only if it is still a smart download and not playing. */
+    fun evictSmart(songId: String) {
+        if (songId == currentlyPlayingSongId) return
+        if (synchronized(index) { index[songId]?.smart } == true) removeSong(songId)
     }
 
-    /** Evicts least-recently-played entries first; the active track is never deleted. */
-    fun evictToLimit(maxBytes: Long) {
-        if (maxBytes <= 0L || getCacheSizeBytes() <= maxBytes) return
-        val protectedId = currentlyPlayingSongId
-        val oldestFirst = synchronized(index) { index.values.toList() }
-            .filter { it.songId != protectedId }
-            .sortedBy { it.lastAccessedAt }
-        for (entry in oldestFirst) {
-            removeSong(entry.songId)
-            if (getCacheSizeBytes() <= maxBytes) break
-        }
+    fun fileSize(songId: String): Long {
+        val entry = synchronized(index) { index[songId] } ?: return 0L
+        return File(cacheDir, entry.fileName).length()
     }
+
+    /** Downloaded audio including partial files. */
+    fun getCacheSizeBytes(): Long = cacheDir.listFiles()?.sumOf { it.length() } ?: 0L
 
     fun getCachedSongs(): List<CacheEntry> {
         return synchronized(index) { index.values.sortedByDescending { it.cachedAt } }
