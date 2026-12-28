@@ -88,12 +88,9 @@ fun YearsScreen(
         else yearGroups.keys.filter { it in dec until (dec + 10) }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NearBlack)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
+    LazyColumn(modifier = Modifier.fillMaxSize().background(NearBlack)) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         LibrarySegmentedSwitcher(
             active = LibrarySection.YEARS,
             onNavigateToSongs = onNavigateToSongs,
@@ -175,22 +172,20 @@ fun YearsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+            }
+        }
         when {
             isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                item { Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = AccentAmber)
-                }
+                } }
             }
             visibleYears.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                item { Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     Text("No dated songs found", color = TextSecondary, fontSize = 14.sp)
-                }
+                } }
             }
             else -> {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
                     items(visibleYears, key = { it }) { year ->
                         val yearSongs = yearGroups[year].orEmpty()
                         val isExpanded = year in expandedYears || visibleYears.size <= 3
@@ -198,9 +193,7 @@ fun YearsScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(22.dp))
-                                .background(SurfaceVariantDark)
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
+                                .padding(horizontal = 16.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -291,9 +284,9 @@ fun YearsScreen(
                                     )
                                 }
                             }
+                            HorizontalDivider(color = SkCardBorder.copy(alpha = 0.55f))
                         }
                     }
-                }
             }
         }
     }

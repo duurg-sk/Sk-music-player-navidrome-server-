@@ -172,10 +172,8 @@ fun LibrarySegmentedSwitcher(
     onNavigateToYears: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth()
-            .background(SurfaceDark, RoundedCornerShape(16.dp))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         SegmentedTabItem("Songs", Icons.Default.MusicNote, active == LibrarySection.SONGS, onNavigateToSongs, Modifier.weight(1f))
         SegmentedTabItem("Artists", Icons.Default.People, active == LibrarySection.ARTISTS, onNavigateToArtists, Modifier.weight(1f))
@@ -187,12 +185,12 @@ fun LibrarySegmentedSwitcher(
 @Composable
 private fun SegmentedTabItem(label: String, icon: ImageVector, isActive: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val background by animateColorAsState(
-        if (isActive) AccentBlue.copy(alpha = 0.18f) else Color.Transparent,
+        if (isActive) AccentAmber.copy(alpha = 0.16f) else Color.Transparent,
         animationSpec = spring(stiffness = 500f),
         label = "libraryTabBackground"
     )
     val foreground by animateColorAsState(
-        if (isActive) AccentBlue else TextSecondary,
+        if (isActive) AccentAmber else TextPrimary,
         animationSpec = spring(stiffness = 500f),
         label = "libraryTabForeground"
     )

@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -84,12 +85,15 @@ fun AlbumsScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NearBlack)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxSize().background(NearBlack)
     ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.fillMaxWidth()) {
         LibrarySegmentedSwitcher(
             active = LibrarySection.ALBUMS,
             onNavigateToSongs = onNavigateToSongs,
@@ -199,31 +203,22 @@ fun AlbumsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+            }
+        }
         when {
             isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                item(span = { GridItemSpan(maxLineSpan) }) { Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = AccentIndigo)
-                }
+                } }
             }
             displayedAlbums.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                item(span = { GridItemSpan(maxLineSpan) }) { Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     Text("No albums found", color = TextSecondary, fontSize = 14.sp)
-                }
+                } }
             }
             else -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(displayedAlbums, key = { it.id }) { album ->
-                        AlbumCard(
-                            album = album,
-                            onClick = { onAlbumClick(album.id) },
-                            modifier = Modifier.animateItem()
-                        )
-                    }
+                items(displayedAlbums, key = { it.id }) { album ->
+                    AlbumCard(album = album, onClick = { onAlbumClick(album.id) }, modifier = Modifier.animateItem())
                 }
             }
         }

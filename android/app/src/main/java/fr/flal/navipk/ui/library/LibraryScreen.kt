@@ -837,11 +837,7 @@ fun AlbumCard(album: Album, onClick: () -> Unit, modifier: Modifier = Modifier) 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(SurfaceVariantDark)
-            .border(1.dp, SkCardBorder, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(12.dp)
     ) {
         Box(
             modifier = Modifier

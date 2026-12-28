@@ -84,12 +84,9 @@ fun ArtistsScreen(
         isLoading = false
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NearBlack)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
+    LazyColumn(modifier = Modifier.fillMaxSize().background(NearBlack)) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         LibrarySegmentedSwitcher(
             active = LibrarySection.ARTISTS,
             onNavigateToSongs = onNavigateToSongs,
@@ -128,23 +125,21 @@ fun ArtistsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+            }
+        }
         if (isLoading) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            item { Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = AccentBlue)
-            }
+            } }
         } else if (artists.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            item { Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                 Text(loadError ?: "No artists found", color = TextSecondary, fontSize = 13.sp)
-            }
+            } }
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
                 items(artists, key = { it.id }) { artist ->
                     ListItem(
                         colors = ListItemDefaults.colors(
-                            containerColor = CardDark,
+                            containerColor = NearBlack,
                             headlineColor = TextPrimary,
                             supportingColor = TextSecondary
                         ),
@@ -171,12 +166,11 @@ fun ArtistsScreen(
                             }
                         },
                         modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
+                            .fillMaxWidth()
                             .clickable { onArtistClick(artist.id) }
                     )
+                    HorizontalDivider(color = SkCardBorder.copy(alpha = 0.55f))
                 }
-            }
         }
     }
 }
