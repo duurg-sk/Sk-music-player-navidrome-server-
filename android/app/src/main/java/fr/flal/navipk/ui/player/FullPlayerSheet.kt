@@ -87,6 +87,7 @@ fun FullPlayerSheet(
                 .fillMaxSize()
                 .background(NearBlack)
                 .statusBarsPadding()
+                .displayCutoutPadding()
         ) {
             if (!ThemeMode.isLight && coverUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 CachedArtworkImage(
@@ -188,67 +189,12 @@ private fun NowPlayingContent(
 
     val coverUrl = song?.coverArtUrl(500)
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-    val playerHeight = maxHeight.coerceAtLeast(560.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .height(playerHeight)
-            .padding(horizontal = 24.dp)
-            .navigationBarsPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Header row matching preview
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(OnPlayerPrimary.copy(alpha = 0.08f))
-            ) {
-                Icon(
-                    Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Minimize",
-                    tint = OnPlayerPrimary,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
-
-            Text(
-                text = "Now playing",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = OnPlayerSecondary
-            )
-
-            IconButton(
-                onClick = onQueueClick,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(OnPlayerPrimary.copy(alpha = 0.08f))
-            ) {
-                Icon(
-                    Icons.Default.QueueMusic,
-                    contentDescription = "Queue",
-                    tint = OnPlayerPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier.fillMaxWidth().weight(1f),
+    val artworkPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+        BoxWithConstraints(
+            modifier = panelModifier,
             contentAlignment = Alignment.Center
         ) {
+        val artSize = minOf(maxWidth * 0.82f, maxHeight * 0.94f)
 
         val flipAngle by animateFloatAsState(
             targetValue = if (showLyrics) 180f else 0f,
@@ -292,8 +238,7 @@ private fun NowPlayingContent(
             }
         } else Box(
             modifier = Modifier
-                .fillMaxWidth(0.82f)
-                .aspectRatio(1f)
+                .size(artSize)
                 .graphicsLayer {
                     rotationY = flipAngle
                     cameraDistance = 20f * density
@@ -370,6 +315,9 @@ private fun NowPlayingContent(
         }
         }
 
+    }
+    val controlsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+    Column(modifier = panelModifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(modifier = Modifier.height(12.dp))
 
         AnimatedContent(
@@ -823,25 +771,7 @@ private fun NowPlayingContent(
                 }
             }
 
-            Box {
-                IconButton(onClick = { showMoreOptions = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "More player options", tint = OnPlayerSecondary)
-                }
-                DropdownMenu(expanded = showMoreOptions, onDismissRequest = { showMoreOptions = false }) {
-                    DropdownMenuItem(
-                        text = { Text(if (showLyrics) "Show artwork" else "Lyrics") },
-                        onClick = { showMoreOptions = false; showLyrics = !showLyrics }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Listening history") },
-                        onClick = { showMoreOptions = false; showHistory = true }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(if (sleepTimer != null) "Sleep timer · active" else "Sleep timer") },
-                        onClick = { showMoreOptions = false; showSleepTimer = true }
-                    )
-                }
-            }
+
         }
 
         if (song != null && !song.isYoutube && isDownloading) {
@@ -921,6 +851,95 @@ private fun NowPlayingContent(
         }
 
     }
+    }
+
+    Column(
+        Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp)
+    ) {
+        // Header row matching preview
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(OnPlayerPrimary.copy(alpha = 0.08f))
+            ) {
+                Icon(
+                    Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Minimize",
+                    tint = OnPlayerPrimary,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            Text(
+                text = "Now playing",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = OnPlayerSecondary
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onQueueClick,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(OnPlayerPrimary.copy(alpha = 0.08f))
+            ) {
+                Icon(
+                    Icons.Default.QueueMusic,
+                    contentDescription = "Queue",
+                    tint = OnPlayerPrimary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Box {
+                IconButton(onClick = { showMoreOptions = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More player options", tint = OnPlayerSecondary)
+                }
+                DropdownMenu(expanded = showMoreOptions, onDismissRequest = { showMoreOptions = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (showLyrics) "Show artwork" else "Lyrics") },
+                        onClick = { showMoreOptions = false; showLyrics = !showLyrics }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Listening history") },
+                        onClick = { showMoreOptions = false; showHistory = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (sleepTimer != null) "Sleep timer · active" else "Sleep timer") },
+                        onClick = { showMoreOptions = false; showSleepTimer = true }
+                    )
+                }
+            }
+            }
+        }
+
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            if (maxWidth > maxHeight) {
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    artworkPanel(Modifier.weight(0.44f).fillMaxHeight())
+                    Spacer(Modifier.width(16.dp))
+                    controlsPanel(
+                        Modifier.weight(0.56f).fillMaxHeight().verticalScroll(rememberScrollState())
+                    )
+                }
+            } else {
+                val contentHeight = maxHeight.coerceAtLeast(560.dp)
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(contentHeight)) {
+                    artworkPanel(Modifier.fillMaxWidth().weight(1f))
+                    controlsPanel(Modifier.fillMaxWidth())
+                }
+            }
+        }
     }
 }
 

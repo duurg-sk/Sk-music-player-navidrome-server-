@@ -178,13 +178,55 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             else -> null
         }
 
+        fun selectMainTab(route: String) {
+            if (route == "library") {
+                navController.popBackStack("library", inclusive = false)
+            } else {
+                navController.navigate(route) {
+                    popUpTo("library") { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+        }
+        fun isTabSelected(route: String): Boolean = currentRoute == route ||
+            (route == "library" && currentRoute in listOf(
+                "album/{albumId}", "artists", "artist/{artistId}", "songs", "albums", "years"
+            )) || (route == "playlists" && currentRoute == "playlist/{playlistId}")
+
+        BoxWithConstraints(Modifier.fillMaxSize().displayCutoutPadding()) {
+        val useRail = maxWidth > maxHeight && maxWidth >= 480.dp
+        Row(Modifier.fillMaxSize()) {
+        if (isLoggedIn && useRail) {
+            NavigationRail(
+                modifier = Modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding(),
+                containerColor = SurfaceDark
+            ) {
+                navTabs.forEach { tab ->
+                    NavigationRailItem(
+                        selected = isTabSelected(tab.route),
+                        onClick = { selectMainTab(tab.route) },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = { Text(tab.label, fontSize = 10.sp) },
+                        colors = NavigationRailItemDefaults.colors(
+                            selectedIconColor = AccentBlue,
+                            selectedTextColor = TextPrimary,
+                            indicatorColor = CardDark,
+                            unselectedIconColor = TextSecondary,
+                            unselectedTextColor = TextSecondary
+                        )
+                    )
+                }
+            }
+        }
         Scaffold(
+            modifier = Modifier.weight(1f),
             containerColor = NearBlack,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             topBar = {
                 if (isLoggedIn && topBarTitle != null) {
                     SkTopBar(
                         title = topBarTitle,
+                        compact = useRail,
                         showBack = currentRoute in listOf("settings", "downloads"),
                         onBack = if (currentRoute in listOf("settings", "downloads")) {
                             { navController.popBackStack() }
@@ -223,7 +265,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                                 onExpand = { showFullPlayer = true }
                             )
                         }
-                        NavigationBar(
+                        if (!useRail) NavigationBar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(64.dp),
@@ -231,24 +273,10 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                             tonalElevation = 0.dp
                         ) {
                             navTabs.forEach { tab ->
-                                val selected = currentRoute == tab.route ||
-                                    (tab.route == "library" && currentRoute in listOf(
-                                        "album/{albumId}", "artists", "artist/{artistId}",
-                                        "songs", "albums", "years"
-                                    )) ||
-                                    (tab.route == "playlists" && currentRoute in listOf("playlist/{playlistId}"))
+                                val selected = isTabSelected(tab.route)
                                 NavigationBarItem(
                                     selected = selected,
-                                    onClick = {
-                                        if (tab.route == "library") {
-                                            navController.popBackStack("library", inclusive = false)
-                                        } else {
-                                            navController.navigate(tab.route) {
-                                                popUpTo("library") { inclusive = false }
-                                                launchSingleTop = true
-                                            }
-                                        }
-                                    },
+                                    onClick = { selectMainTab(tab.route) },
                                     icon = {
                                         Icon(
                                             tab.icon,
@@ -501,11 +529,14 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             }
         }
 
+        }
+        }
         if (showFullPlayer) {
             FullPlayerSheet(
                 playerState = playerState,
                 onDismiss = { showFullPlayer = false }
             )
+        }
         }
     }
 }

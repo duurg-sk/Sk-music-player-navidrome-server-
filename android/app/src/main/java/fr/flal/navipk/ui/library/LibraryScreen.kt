@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -203,7 +204,7 @@ fun LibraryScreen(
 
             else -> {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(150.dp),
                     state = gridState,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -211,10 +212,10 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     topSongs.firstOrNull()?.let { featured ->
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Box(
                                 modifier = Modifier.fillMaxWidth()
-                                    .height(220.dp)
+                                    .height(if (LocalConfiguration.current.screenHeightDp < 500) 140.dp else 220.dp)
                                     .clip(RoundedCornerShape(24.dp))
                                     .background(Brush.horizontalGradient(listOf(MixCardStart, MixCardEnd)))
                                     .border(1.dp, SkCardBorderStrong, RoundedCornerShape(24.dp))
@@ -247,7 +248,7 @@ fun LibraryScreen(
                         }
                     }
                     // 1. Search Launcher Card (matches HomeScreen.tsx)
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -315,7 +316,7 @@ fun LibraryScreen(
                     }
 
                     // 2. Quick Actions Pill Row
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -376,7 +377,7 @@ fun LibraryScreen(
                     }
 
                     // 3. Instant Library Mixes Card
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -487,7 +488,7 @@ fun LibraryScreen(
 
                     // 4. Featured / Quick Pick Songs Section
                     if (topSongs.isNotEmpty()) {
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Column {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(
@@ -625,7 +626,7 @@ fun LibraryScreen(
 
                     // 5. Most Played Albums Horizontal Shelf
                     if (frequentAlbums.isNotEmpty()) {
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Column {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(
@@ -691,7 +692,7 @@ fun LibraryScreen(
                     }
 
                     // 6. Recent Albums Header
-                    item(span = { GridItemSpan(2) }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(modifier = Modifier.padding(top = 6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -729,7 +730,7 @@ fun LibraryScreen(
                     }
 
                     if (isLoadingMore) {
-                        item(span = { GridItemSpan(2) }) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()

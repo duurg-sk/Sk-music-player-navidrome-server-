@@ -76,6 +76,7 @@ fun CachedArtworkImage(
 @Composable
 fun SkTopBar(
     title: String,
+    compact: Boolean = false,
     showBack: Boolean = false,
     onBack: (() -> Unit)? = null,
     onOpenSearch: (() -> Unit)? = null,
@@ -90,7 +91,7 @@ fun SkTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .height(64.dp)
+                    .height(if (compact) 48.dp else 64.dp)
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
