@@ -21,7 +21,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "fr.flal.navipk"
+        applicationId = "com.duurgsk.musicplayer"
         minSdk = 26
         targetSdk = 36
         versionCode = 10
