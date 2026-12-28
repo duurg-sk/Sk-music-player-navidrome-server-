@@ -86,7 +86,7 @@ fun FullPlayerSheet(
                 .background(NearBlack)
                 .statusBarsPadding()
         ) {
-            if (coverUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (!ThemeMode.isLight && coverUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 CachedArtworkImage(
                     imageUrl = coverUrl,
                     cacheKey = "player-background-" + (song?.coverArt ?: song?.id ?: "empty") + "-500",
@@ -204,7 +204,7 @@ private fun NowPlayingContent(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(OnPlayerPrimary.copy(alpha = 0.08f))
             ) {
                 Icon(
                     Icons.Default.KeyboardArrowDown,
@@ -215,10 +215,9 @@ private fun NowPlayingContent(
             }
 
             Text(
-                text = "NOW PLAYING",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp,
+                text = "Now playing",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = OnPlayerSecondary
             )
 
@@ -227,7 +226,7 @@ private fun NowPlayingContent(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(OnPlayerPrimary.copy(alpha = 0.08f))
             ) {
                 Icon(
                     Icons.Default.QueueMusic,
@@ -252,15 +251,15 @@ private fun NowPlayingContent(
         }
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .aspectRatio(0.88f)
+                .fillMaxWidth(0.82f)
+                .aspectRatio(1f)
                 .graphicsLayer {
                     rotationY = flipAngle
                     cameraDistance = 20f * density
                 }
-                .clip(RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(CardDark)
-                .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(28.dp)),
+                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(20.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (!showLyricsFace) {
@@ -520,7 +519,7 @@ private fun NowPlayingContent(
             colors = SliderDefaults.colors(
                 thumbColor = AccentBlue,
                 activeTrackColor = AccentBlue,
-                inactiveTrackColor = Color.White.copy(alpha = 0.2f)
+                inactiveTrackColor = OnPlayerPrimary.copy(alpha = 0.2f)
             )
         )
 
@@ -687,7 +686,7 @@ private fun NowPlayingContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(22.dp))
-                .background(Color.White.copy(alpha = 0.06f))
+                .background(OnPlayerPrimary.copy(alpha = 0.06f))
                 .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
                 .padding(vertical = 4.dp)
         ) {

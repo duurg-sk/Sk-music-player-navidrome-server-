@@ -238,6 +238,20 @@ fun SettingsScreen(
         )
         SettingsGroup {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Appearance", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("dark", "light").forEach { mode ->
+                        FilterChip(
+                            selected = ThemeMode.isLight == (mode == "light"),
+                            onClick = {
+                                preferencesManager.setThemeMode(mode)
+                                ThemeMode.set(mode)
+                            },
+                            label = { Text(mode.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                HorizontalDivider(color = SkCardBorder)
                 Text("Accent colour", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -15,6 +15,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
+import { ThemeToggle } from './ThemeToggle';
 
 export type TabType =
   | 'home'
@@ -50,8 +51,10 @@ export const BottomNavigation: React.FC<NavigationProps> = ({ currentTab, onSele
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-30 bg-[#101016]/95 backdrop-blur-xl border-t border-white/10 px-1 pb-safe">
-      <div className="max-w-2xl mx-auto flex items-center justify-around h-16 overflow-x-auto scrollbar-none">
+    <nav className="library-nav">
+      <div className="sidebar-brand"><span className="brand-symbol">≋</span><span>SK Music<small>Personal player</small></span></div>
+      <div className="nav-caption">Your library</div>
+      <div className="nav-items">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = currentTab === tab.id;
@@ -59,21 +62,15 @@ export const BottomNavigation: React.FC<NavigationProps> = ({ currentTab, onSele
             <button
               key={tab.id}
               onClick={() => onSelectTab(tab.id as TabType)}
-              className={`flex flex-col items-center justify-center flex-1 min-w-[56px] h-full py-1 transition-all ${
-                isActive ? 'text-blue-400 font-semibold' : 'text-neutral-400 hover:text-neutral-200'
-              }`}
+              aria-current={isActive ? 'page' : undefined}
+              className={`nav-item ${isActive ? 'active' : ''}`}
             >
               <div className="relative">
                 <Icon
-                  className={`w-5 h-5 transition-transform duration-200 ${
-                    isActive ? 'scale-110 text-blue-400' : 'text-neutral-400'
-                  }`}
+                  className="w-5 h-5"
                 />
-                {isActive && (
-                  <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-blue-400 rounded-full shadow-sm shadow-blue-400/50" />
-                )}
               </div>
-              <span className="text-[10px] mt-1 tracking-tight truncate max-w-[56px]">
+              <span className="nav-label">
                 {tab.label}
               </span>
             </button>
@@ -93,7 +90,7 @@ export const TopBar: React.FC<{
   const { isOfflineMode, setIsOfflineMode } = usePlayer();
 
   return (
-    <header className="sticky top-0 z-20 bg-[#0e0e12]/90 backdrop-blur-md border-b border-white/5 px-4 h-14 flex items-center justify-between">
+    <header className="player-header">
       <div className="flex items-center gap-2.5">
         <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-md">
           <span className="text-xs font-bold text-white tracking-tighter">SK</span>
@@ -104,6 +101,7 @@ export const TopBar: React.FC<{
       </div>
 
       <div className="flex items-center gap-2">
+        <ThemeToggle />
         {/* Quick Search Button in Header */}
         {onOpenSearch && (
           <button

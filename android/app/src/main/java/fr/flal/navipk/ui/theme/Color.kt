@@ -1,54 +1,58 @@
 package fr.flal.navipk.ui.theme
 
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
-// Modern nocturnal palette: deep graphite with a vivid lime signature accent.
-val NearBlack = Color(0xFF090D0B)
-val SkNavBg = Color(0xFF0D130F)
-val SurfaceDark = Color(0xFF121A15)
-val SurfaceVariantDark = Color(0xFF17211A)
-val CardDark = Color(0xFF1C2820)
-val SkCardBorder = Color(0x1FFFFFFF)
-val SkCardBorderStrong = Color(0x30FFFFFF)
+object ThemeMode {
+    var isLight by mutableStateOf(false)
+        private set
+    fun set(mode: String) { isLight = mode == "light" }
+}
 
-// Brand and semantic accents.
-private val accentBlueState = mutableStateOf(Color(0xFFC4F078))
-private val accentBlueDarkState = mutableStateOf(Color(0xFF477A43))
-val AccentBlue: Color get() = accentBlueState.value
-val AccentBlueDark: Color get() = accentBlueDarkState.value
+private fun tone(dark: Long, light: Long): Color =
+    Color(if (ThemeMode.isLight) light else dark)
+
+val NearBlack get() = tone(0xFF100B1B, 0xFFF2EDF9)
+val SkNavBg get() = tone(0xFF171020, 0xFFEEE6F7)
+val SurfaceDark get() = tone(0xFF1C1429, 0xFFFFFBFF)
+val SurfaceVariantDark get() = tone(0xFF251A35, 0xFFE9DFF6)
+val CardDark get() = tone(0xFF30213F, 0xFFE5D9F3)
+val SkCardBorder get() = tone(0x1FFFFFFF, 0x24281739)
+val SkCardBorderStrong get() = tone(0x30FFFFFF, 0x40281739)
+val TextPrimary get() = tone(0xFFF6F0FF, 0xFF281739)
+val TextSecondary get() = tone(0xFFBEB0D0, 0xFF665378)
+val TextMuted get() = tone(0xFF9485A6, 0xFF756487)
+
+private var accent by mutableStateOf(Color(0xFFB696FF))
+private var accentDark by mutableStateOf(Color(0xFF6652A8))
+val AccentBlue get() = if (ThemeMode.isLight) lerp(accent, Color(0xFF30115C), 0.60f) else accent
+val AccentBlueDark get() = accentDark
 
 object AccentPalette {
     val presets = listOf("lime", "blue", "violet", "rose")
     fun apply(preset: String) {
         val colors = when (preset) {
             "blue" -> Color(0xFF79B8FF) to Color(0xFF285F99)
-            "violet" -> Color(0xFFB6A8FF) to Color(0xFF6652A8)
+            "lime" -> Color(0xFFC4F078) to Color(0xFF477A43)
             "rose" -> Color(0xFFFF9FB2) to Color(0xFFA84562)
-            else -> Color(0xFFC4F078) to Color(0xFF477A43)
+            else -> Color(0xFFB696FF) to Color(0xFF6652A8)
         }
-        accentBlueState.value = colors.first
-        accentBlueDarkState.value = colors.second
+        accent = colors.first
+        accentDark = colors.second
     }
 }
-val AccentIndigo = Color(0xFF8FCB82)     // fresh mint
-val AccentPurple = Color(0xFF9B8CFF)
-val AccentPurpleLight = Color(0xFFB6A8FF)
+val AccentIndigo get() = tone(0xFF9E8BEB, 0xFF59429E)
+val AccentPurple = Color(0xFF9B72F4)
+val AccentPurpleLight get() = tone(0xFFC5A7FF, 0xFF6742A8)
 val AccentEmerald = Color(0xFF58D6A0)
 val AccentAmber = Color(0xFFFFC36B)
 val AccentRose = Color(0xFFFF7894)
-
-// Curated mix surfaces.
-val MixCardStart = Color(0xFF1C2A20)
-val MixCardEnd = Color(0xFF17201C)
-
-// Text hierarchy.
-val TextPrimary = Color(0xFFF4F7F1)
-val TextSecondary = Color(0xFFB1BDB3)
-val TextMuted = Color(0xFF7E8B81)
-
-// Full-player overlay palette.
-val PlayerOverlay = Color(0xE6090D0B)
-val OnPlayerPrimary = Color(0xFFF7FAF3)
-val OnPlayerSecondary = Color(0xC8E5EDE2)
-val OnPlayerTertiary = Color(0x85D1DCD2)
+val MixCardStart get() = tone(0xFF302044, 0xFFE8DDF8)
+val MixCardEnd get() = tone(0xFF1D152D, 0xFFF4EDFC)
+val PlayerOverlay get() = tone(0xB3100B1B, 0xE6F2EDF9)
+val OnPlayerPrimary get() = TextPrimary
+val OnPlayerSecondary get() = TextSecondary
+val OnPlayerTertiary get() = TextMuted

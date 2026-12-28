@@ -210,6 +210,38 @@ fun LibraryScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    topSongs.firstOrNull()?.let { featured ->
+                        item(span = { GridItemSpan(2) }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(Brush.horizontalGradient(listOf(MixCardStart, MixCardEnd)))
+                                    .border(1.dp, SkCardBorderStrong, RoundedCornerShape(24.dp))
+                                    .clickable { onPlaySong(featured, topSongs) }
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Library spotlight", color = AccentBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(featured.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(featured.artist ?: "Unknown artist", color = TextSecondary, fontSize = 13.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(18.dp))
+                                        Text("Play tracks", color = AccentBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                CachedArtworkImage(
+                                    imageUrl = featured.coverArtUrl(300),
+                                    cacheKey = "spotlight-" + (featured.coverArt ?: featured.id),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(112.dp).clip(RoundedCornerShape(16.dp)).background(CardDark)
+                                )
+                            }
+                        }
+                    }
                     // 1. Search Launcher Card (matches HomeScreen.tsx)
                     item(span = { GridItemSpan(2) }) {
                         Row(

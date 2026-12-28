@@ -5,6 +5,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -51,7 +52,27 @@ fun NaviPKTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = skDarkScheme(),
+        colorScheme = if (ThemeMode.isLight) lightColorScheme(
+            primary = AccentBlue,
+            onPrimary = Color.White,
+            primaryContainer = CardDark,
+            onPrimaryContainer = TextPrimary,
+            secondary = AccentIndigo,
+            onSecondary = Color.White,
+            background = NearBlack,
+            onBackground = TextPrimary,
+            surface = SurfaceDark,
+            onSurface = TextPrimary,
+            surfaceVariant = SurfaceVariantDark,
+            onSurfaceVariant = TextSecondary,
+            surfaceContainerLowest = NearBlack,
+            surfaceContainerLow = SkNavBg,
+            surfaceContainer = SurfaceDark,
+            surfaceContainerHigh = CardDark,
+            outline = SkCardBorderStrong,
+            outlineVariant = SkCardBorder,
+            error = AccentRose
+        ) else skDarkScheme(),
         typography = NaviPKTypography,
         shapes = NaviPKShapes,
         content = content

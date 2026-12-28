@@ -21,6 +21,7 @@ import { ReviewMatchesModal } from './components/ReviewMatchesModal';
 import { PlayerBar } from './components/PlayerBar';
 import { FullPlayerSheet } from './components/FullPlayerSheet';
 import { QueueModal } from './components/QueueModal';
+import { ThemeToggle } from './components/ThemeToggle';
 import { Sparkles, X } from 'lucide-react';
 
 const MainApp: React.FC = () => {
@@ -119,7 +120,12 @@ const MainApp: React.FC = () => {
   }
 
   if (!isLoggedIn) {
-    return <LoginScreen onLoginSuccess={handleLoginSuccess} />;
+    return (
+      <div className="app-shell login-shell">
+        <div className="login-theme"><ThemeToggle /></div>
+        <LoginScreen onLoginSuccess={handleLoginSuccess} />
+      </div>
+    );
   }
 
   const getScreenTitle = () => {
@@ -158,7 +164,7 @@ const MainApp: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#0e0e12] text-white flex flex-col font-sans select-none">
+    <div className="app-shell min-h-screen flex flex-col font-sans select-none">
       {/* Top Header */}
       <TopBar
         title={getScreenTitle()}

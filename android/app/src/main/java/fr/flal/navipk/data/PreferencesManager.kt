@@ -100,7 +100,12 @@ class PreferencesManager(context: Context) {
         prefs.edit().putBoolean("save_recommendations_playlist", enabled).apply()
     }
 
-    fun getAccentPreset(): String = prefs.getString("accent_preset", "lime") ?: "lime"
+    fun getThemeMode(): String = prefs.getString("theme_mode", "dark") ?: "dark"
+    fun setThemeMode(mode: String) {
+        if (mode in setOf("dark", "light")) prefs.edit().putString("theme_mode", mode).apply()
+    }
+
+    fun getAccentPreset(): String = prefs.getString("accent_preset", "violet") ?: "violet"
     fun setAccentPreset(preset: String) {
         prefs.edit().putString("accent_preset", preset).apply()
     }

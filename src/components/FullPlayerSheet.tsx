@@ -228,7 +228,7 @@ export const FullPlayerSheet: React.FC<FullPlayerSheetProps> = ({ onNavigateToDo
   const downloadProgress = downloadRecord?.progress || 0;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0e0e13] flex flex-col justify-between overflow-hidden animate-in fade-in slide-in-from-bottom duration-200">
+    <div className="now-playing fixed inset-0 z-50 flex flex-col justify-between overflow-hidden">
       {/* Blurred Album Art Background Ambient Glow */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none -z-1 opacity-25 filter blur-3xl scale-125 transform">
         {cover ? (
@@ -294,7 +294,7 @@ export const FullPlayerSheet: React.FC<FullPlayerSheetProps> = ({ onNavigateToDo
       {viewMode === 'artwork' ? (
         <div className="flex-1 flex flex-col items-center justify-center px-8 py-2 max-w-sm mx-auto w-full min-h-0">
           {/* Album Artwork */}
-          <div className="relative aspect-square w-full max-h-[330px] rounded-3xl overflow-hidden shadow-2xl bg-neutral-900 border border-white/10 mb-4 group">
+          <div className="now-playing-cover relative aspect-square w-full rounded-3xl overflow-hidden shadow-2xl bg-neutral-900 border border-white/10 mb-4 group">
             {cover ? (
               <img src={cover} alt={song.title} className="w-full h-full object-cover" />
             ) : (
@@ -646,7 +646,7 @@ export const FullPlayerSheet: React.FC<FullPlayerSheetProps> = ({ onNavigateToDo
       )}
 
       {/* Persistent Playback Controls & Progress Bar */}
-      <div className="px-6 pb-7 max-w-md mx-auto w-full space-y-3 shrink-0">
+      <div className="now-playing-controls px-6 pb-7 max-w-md mx-auto w-full space-y-3 shrink-0">
         {/* Scrubbable Seek Bar */}
         <div>
           <input

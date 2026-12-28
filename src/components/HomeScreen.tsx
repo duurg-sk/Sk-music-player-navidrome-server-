@@ -127,7 +127,30 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectAlbum, onOpenArt
   };
 
   return (
-    <div className="pb-36 px-4 pt-4 max-w-5xl mx-auto space-y-6">
+    <div className="home-workspace pb-36 px-4 pt-4 max-w-5xl mx-auto space-y-6">
+      {topSongs[0] && (
+        <section className="featured-track">
+          <div className="featured-haze" aria-hidden="true" style={{
+            backgroundImage: `url("${SubsonicClient.getCoverArtUrl(topSongs[0].coverArt, 600)}")`
+          }} />
+          <div className="featured-copy">
+            <span className="featured-eyebrow"><span /> Library spotlight</span>
+            <h2>{topSongs[0].title}</h2>
+            <p>{topSongs[0].artist || 'Unknown artist'}{topSongs[0].album ? ` · ${topSongs[0].album}` : ''}</p>
+            <div className="featured-actions">
+              <button className="featured-play" onClick={() => playSong(topSongs[0], topSongs)}>
+                <Play size={17} fill="currentColor" /> Play tracks
+              </button>
+              {topSongs[0].albumId && <button className="featured-album"
+                onClick={() => onSelectAlbum(topSongs[0].albumId!)}>
+                <Disc3 size={16} /> View album
+              </button>}
+            </div>
+          </div>
+          {topSongs[0].coverArt && <img className="featured-cover"
+            src={SubsonicClient.getCoverArtUrl(topSongs[0].coverArt, 600)} alt="" />}
+        </section>
+      )}
       {/* Search & Lyrics Search Launcher */}
       <div
         onClick={onOpenSearch}
@@ -176,7 +199,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectAlbum, onOpenArt
       </div>
 
       {/* Instant Mixes Section */}
-      <div className="bg-gradient-to-br from-[#181226] to-[#121424] border border-white/10 rounded-3xl p-4 sm:p-5 shadow-xl">
+      <div className="library-mixes bg-gradient-to-br from-[#181226] to-[#121424] border border-white/10 rounded-3xl p-4 sm:p-5 shadow-xl">
         <div className="flex items-center justify-between mb-3.5">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-purple-500/20 flex items-center justify-center text-purple-400">
@@ -262,7 +285,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onSelectAlbum, onOpenArt
 
       {/* Most Played Songs Section */}
       {topSongs.length > 0 && (
-        <section>
+        <section className="popular-tracks">
           <div className="flex items-center justify-between mb-3.5">
             <div className="flex items-center gap-2">
               <div className="p-1.5 rounded-lg bg-amber-500/15 text-amber-400">

@@ -78,7 +78,7 @@ export const PlayerBar: React.FC = () => {
   };
 
   return (
-    <div className="fixed bottom-16 left-0 right-0 z-20 px-2 sm:px-4 max-w-xl mx-auto select-none">
+    <div className="mini-player fixed bottom-16 left-0 right-0 z-20 px-2 sm:px-4 max-w-xl mx-auto select-none">
       <div
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
