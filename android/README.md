@@ -1,10 +1,11 @@
-# NaviPK
+# sk Music Player (Android)
 
-**Android music player for Navidrome/Subsonic servers — with YouTube integration, offline caching, and auto-radio.**
+**Android music player for Navidrome/Subsonic servers — with YouTube integration, offline downloads, lyrics search, and auto-radio.**
+
+Based on [NaviPK](https://github.com/Flalal/NaviPK).
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Android Min SDK](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-green.svg)](https://developer.android.com/about/versions/oreo)
-[![Latest Release](https://img.shields.io/github/v/release/Flalal/NaviPK)](https://github.com/Flalal/NaviPK/releases)
 
 <!-- Screenshots coming soon -->
 
@@ -30,23 +31,47 @@
 - Create, delete, and manage playlists (Navidrome or local)
 - Auto-radio from any track — similar songs via `getSimilarSongs2`, YouTube search, or random fallback
 
-### Offline Cache
-- Download tracks for offline playback (individual, full album, or full playlist)
-- Automatic local playback when cached
-- Configurable cache size (512 MB to unlimited) with LRU eviction
-- Dedicated downloads management screen
+### Offline Downloads
+- Download single tracks, albums or playlists (Navidrome only)
+- Pause, resume, cancel and retry; interrupted manual downloads resume when the app is next opened
+- Downloads you start are never removed automatically
+
+### Smart Downloads (off by default)
+- Downloads songs you play often or recently, within your storage and song limits
+- Wi-Fi only option, minimum play count, and optional cleanup of less played smart downloads
+- Runs in the background with WorkManager, about every 6 hours
+- A play counts after about 30 seconds, or half of a shorter track
+
+### Lyrics and Lyrics Search
+- Lyrics come from your server, with LRCLIB as a fallback, and are saved on the device
+- Search by lyrics from the normal search screen, with highlighted excerpts
+- Roman Hindi finds Devanagari lyrics ("tum hi ho" finds तुम ही हो), with common spelling variants
+- Other Indian languages can be searched in their own script
+- Search covers saved lyrics only. Server lyrics are indexed in the background on Wi-Fi, or with **Settings → Index lyrics for search**
+
+### Smart Storage
+| Data | How it is managed |
+|------|-------------------|
+| Song details | Local database, refreshed from the server when older than 12 hours |
+| Artwork | Disk cache, 128 to 512 MB (a new limit applies after restart) |
+| Lyrics | Local database; remove one song's copy or clear all |
+| Streamed audio | Temporary cache, 256 MB to 2 GB, optional 30-day expiry |
+| Downloads | Permanent files; Smart Downloads have their own storage limit |
+
+Settings shows the size of each and asks before deleting.
 
 ### Library & Search
 - Browse albums (infinite-scroll grid with cover art), artists, and playlists
 - Full-width album headers with gradient overlays
 - Global search across artists, albums, and tracks — grouped results
+- Lyrics search, plus saved-library results when the server is unreachable
 - Favorites screen (tracks, albums, artists, YouTube)
 
 ### Premium UI
 - Refined graphite-and-lime dark theme with layered surfaces, clear typography, and consistent rounded components
 - Album-art-led full-screen player with a softly blurred artwork backdrop and high-contrast transport controls
 - Compact mini player with live progress, swipe-to-skip gestures, and quick playback controls
-- Streamlined 5-tab navigation (Home, Search, Favorites, Playlists, Downloads)
+- Streamlined 4-tab navigation (Home, Search, Favorites, Playlists); downloads open from Settings
 - Cohesive visual language across library browsing, search, playlists, downloads, settings, and sign-in
 
 ## Tech Stack
@@ -61,8 +86,9 @@
 | Navigation | Navigation Compose |
 | Dynamic Colors | AndroidX Palette |
 | YouTube | NewPipe Extractor |
-| Architecture | MVVM (ViewModel + StateFlow) |
-| Local Storage | SharedPreferences + internal file cache |
+| Architecture | Singleton managers + StateFlow |
+| Background work | WorkManager |
+| Local Storage | SQLite, SharedPreferences, internal files |
 
 ## Getting Started
 
@@ -75,11 +101,11 @@
 ### Build & Run
 
 ```bash
-git clone https://github.com/Flalal/NaviPK.git
-cd NaviPK
+git clone https://github.com/duurg-sk/Sk-music-player-navidrome-server-.git
+cd Sk-music-player-navidrome-server-/android
 ```
 
-1. Open the project in Android Studio
+1. Open the `android` folder in Android Studio
 2. Wait for Gradle sync to complete
 3. Connect an Android device via USB (developer mode + USB debugging enabled)
 4. Click **Run**
@@ -106,13 +132,22 @@ fr.flal.navipk/
 │       ├── YoutubeClient.kt      # YouTube search & URL resolution
 │       └── YoutubeDownloader.kt  # YouTube audio stream extraction
 ├── data/
-│   ├── CacheManager.kt           # Offline cache (download, JSON index, LRU eviction)
-│   ├── PreferencesManager.kt     # SharedPreferences (credentials, cache settings)
+│   ├── CacheManager.kt           # Offline downloads (queue, pause/resume, JSON index)
+│   ├── MusicLibrary.kt           # Saved song details, lyrics and play history
+│   ├── SmartDb.kt                # SQLite database, one per account
+│   ├── SmartWork.kt              # Smart Downloads and lyrics indexing workers
+│   ├── Artwork.kt                # Persistent cover-art cache
+│   ├── PreferencesManager.kt     # SharedPreferences (credentials, storage settings)
 │   └── YouTubeLibraryManager.kt  # Local YouTube favorites & playlists (JSON + StateFlow)
 ├── player/
 │   ├── PlaybackService.kt        # MediaSessionService (notification, Bluetooth)
 │   ├── PlayerManager.kt          # Playback control (queue, repeat, shuffle, seek)
-│   └── RadioManager.kt           # Auto-radio generation (similar songs / random fallback)
+│   ├── RadioManager.kt           # Auto-radio generation (similar songs / random fallback)
+│   └── StreamCache.kt            # Temporary cache for streamed audio
+├── search/
+│   ├── Phonetics.kt              # Devanagari and Roman Hindi sound matching
+│   ├── LyricsSearchEngine.kt     # Lyrics index and ranking
+│   └── SmartDownloadPlanner.kt   # Which songs to download or remove
 ├── ui/
 │   ├── login/
 │   │   └── LoginScreen.kt
@@ -124,13 +159,16 @@ fr.flal.navipk/
 │   │   ├── PlaylistsScreen.kt         # Playlist list + create + delete + YouTube import
 │   │   ├── PlaylistDetailScreen.kt    # Playlist tracks
 │   │   ├── FavoritesScreen.kt         # Favorites screen
-│   │   └── DownloadsScreen.kt         # Cache management + size settings
+│   │   └── DownloadsScreen.kt         # Download management
 │   ├── search/
 │   │   └── SearchScreen.kt            # Global search
 │   ├── player/
 │   │   ├── PlayerBar.kt               # Mini player (progress, marquee, crossfade)
 │   │   ├── FullPlayerSheet.kt         # Full-screen player (bottom sheet, blur, controls)
 │   │   └── QueueScreen.kt             # Queue view (standalone + overlay mode)
+│   ├── settings/
+│   │   ├── SettingsScreen.kt
+│   │   └── SmartStorageSection.kt     # Storage breakdown and Smart Downloads settings
 │   └── theme/
 │       ├── Color.kt                    # Dark music palette
 │       ├── Theme.kt                    # Dynamic animated theme + custom shapes
@@ -162,6 +200,7 @@ NaviPK targets Subsonic API v1.16.1:
 | `getStarred2.view` | Fetch favorites |
 | `stream.view` | Audio streaming |
 | `getCoverArt.view` | Album cover art |
+| `getLyricsBySongId.view` / `getLyrics.view` | Lyrics |
 
 ## Contributing
 
