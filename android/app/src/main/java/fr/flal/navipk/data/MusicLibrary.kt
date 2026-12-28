@@ -121,7 +121,9 @@ object MusicLibrary {
     /** Cached lines, or null when nothing has been stored yet (or a "missing" answer expired). */
     suspend fun cachedLyrics(songId: String): List<LyricLine>? = withContext(Dispatchers.IO) {
         val entry = db?.lyrics(songId) ?: return@withContext null
-        if (entry.body.isEmpty() && System.currentTimeMillis() - entry.fetchedAt > MISSING_RETRY_MS) null
+        val expired = System.currentTimeMillis() - entry.fetchedAt > MISSING_RETRY_MS
+        // "Nothing on the server" from indexing must not block the online lookup.
+        if (entry.body.isEmpty() && (!entry.onlineChecked || expired)) null
         else toLines(entry.body, entry.synced)
     }
 
@@ -160,15 +162,15 @@ object MusicLibrary {
                     }
                 }
             }
-            if (target != null) store(target, song, lines)
+            if (target != null) store(target, song, lines, useOnlineFallback)
             lines
         }
 
-    private suspend fun store(target: SmartDb, song: Song, lines: List<LyricLine>) {
+    private suspend fun store(target: SmartDb, song: Song, lines: List<LyricLine>, onlineChecked: Boolean) {
         val synced = lines.any { it.timeMs != Long.MAX_VALUE }
         val body = if (synced) toLrc(lines.filter { it.timeMs != Long.MAX_VALUE }) else lines.joinToString("\n") { it.text }
         val changed = target.lyrics(song.id)?.body != body
-        target.putLyrics(CachedLyrics(song.id, song, body, synced, System.currentTimeMillis()))
+        target.putLyrics(CachedLyrics(song.id, song, body, synced, System.currentTimeMillis(), onlineChecked))
         if (!changed) return
         indexMutex.withLock {
             if (indexLoaded && db === target) engine.put(song.id, lines.map { it.text })

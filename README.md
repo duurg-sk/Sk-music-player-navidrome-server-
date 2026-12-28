@@ -29,6 +29,22 @@ See the [Android README](android/README.md) for how each one works.
 1. Open the [Actions tab](https://github.com/duurg-sk/Sk-music-player-navidrome-server-/actions/workflows/build-apk.yml) and pick the latest successful run.
 2. Download `sk-music-player-debug-apk` under **Artifacts**, then unzip and install it. Android 8.0 or newer is required.
 
+## Keep updates installable
+
+Add a repository secret named `DEBUG_KEYSTORE_BASE64` (**Settings → Secrets and variables → Actions**) so every build is signed with the same key. Create the key once and keep the file private:
+
+```bash
+keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
+  -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+  -dname "CN=Android Debug,O=Android,C=US"
+base64 -w0 debug.keystore        # Linux
+base64 -i debug.keystore         # macOS
+```
+
+On Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\debug.keystore"))`
+
+Paste the output as the secret's value. Moving from an earlier build to the first one signed with this key needs one uninstall.
+
 ## Build it yourself
 
 Android (JDK 17 and the Android SDK):
@@ -41,7 +57,7 @@ cd android
 Web version (Node.js):
 
 ```bash
-npm install
+npm install --legacy-peer-deps
 npm run dev
 ```
 

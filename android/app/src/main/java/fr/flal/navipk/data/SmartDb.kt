@@ -13,7 +13,9 @@ data class CachedLyrics(
     /** LRC text when [synced], otherwise plain lines. Empty means "no lyrics found". */
     val body: String,
     val synced: Boolean,
-    val fetchedAt: Long
+    val fetchedAt: Long,
+    /** False when only the server was asked, so "no lyrics" is not the final answer. */
+    val onlineChecked: Boolean = false
 )
 
 data class PlayStat(val song: Song, val plays: Int, val lastPlayedAt: Long)
@@ -27,7 +29,7 @@ class SmartDb(context: Context, name: String) : SQLiteOpenHelper(context, name, 
         db.execSQL("CREATE TABLE songs (id TEXT PRIMARY KEY, json TEXT NOT NULL)")
         db.execSQL(
             "CREATE TABLE lyrics (song_id TEXT PRIMARY KEY, song_json TEXT NOT NULL, body TEXT NOT NULL, " +
-                "synced INTEGER NOT NULL, fetched_at INTEGER NOT NULL)"
+                "synced INTEGER NOT NULL, fetched_at INTEGER NOT NULL, online_checked INTEGER NOT NULL DEFAULT 0)"
         )
         db.execSQL(
             "CREATE TABLE play_stats (song_id TEXT PRIMARY KEY, song_json TEXT NOT NULL, " +
@@ -35,8 +37,10 @@ class SmartDb(context: Context, name: String) : SQLiteOpenHelper(context, name, 
         )
     }
 
-    // Version 1 is the first schema. Later versions must migrate here without dropping play_stats.
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    // Migrations must never drop play_stats.
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE lyrics ADD COLUMN online_checked INTEGER NOT NULL DEFAULT 0")
+    }
 
     private fun song(json: String): Song? = runCatching { gson.fromJson(json, Song::class.java) }.getOrNull()
 
@@ -75,18 +79,19 @@ class SmartDb(context: Context, name: String) : SQLiteOpenHelper(context, name, 
             put("body", entry.body)
             put("synced", if (entry.synced) 1 else 0)
             put("fetched_at", entry.fetchedAt)
+            put("online_checked", if (entry.onlineChecked) 1 else 0)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     private fun readLyrics(where: String?, args: Array<String>?): List<CachedLyrics> =
         readableDatabase.query(
-            "lyrics", arrayOf("song_id", "song_json", "body", "synced", "fetched_at"),
+            "lyrics", arrayOf("song_id", "song_json", "body", "synced", "fetched_at", "online_checked"),
             where, args, null, null, null
         ).use { c ->
             buildList {
                 while (c.moveToNext()) {
                     val s = song(c.getString(1)) ?: continue
-                    add(CachedLyrics(c.getString(0), s, c.getString(2), c.getInt(3) == 1, c.getLong(4)))
+                    add(CachedLyrics(c.getString(0), s, c.getString(2), c.getInt(3) == 1, c.getLong(4), c.getInt(5) == 1))
                 }
             }
         }
@@ -129,6 +134,6 @@ class SmartDb(context: Context, name: String) : SQLiteOpenHelper(context, name, 
         readableDatabase.rawQuery(sql, null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
     companion object {
-        private const val VERSION = 1
+        private const val VERSION = 2
     }
 }

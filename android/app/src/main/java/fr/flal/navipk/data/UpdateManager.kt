@@ -50,7 +50,7 @@ object UpdateManager {
         withContext(Dispatchers.IO) {
             try {
                 val request = Request.Builder()
-                    .url("https://api.github.com/repos/Flalal/NaviPK/releases/latest")
+                    .url("https://api.github.com/repos/duurg-sk/Sk-music-player-navidrome-server-/releases/latest")
                     .header("Accept", "application/vnd.github.v3+json")
                     .build()
 

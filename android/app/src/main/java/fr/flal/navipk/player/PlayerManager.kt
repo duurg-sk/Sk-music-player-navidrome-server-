@@ -344,8 +344,11 @@ object PlayerManager {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 Log.e("PlayerManager", "ExoPlayer playback error: ${error.message}", error)
                 val song = _state.value.currentSong ?: return
-                // The retry must not replay a bad cached response (such as a server error body).
-                if (!song.isYoutube) StreamCache.invalidate(song.id)
+                // Drop cached bytes only when they are unreadable (3000-3999 are parsing errors) or
+                // no longer match the file. A network failure must keep them for offline reuse.
+                val badData = error.errorCode in 3000..3999 ||
+                    error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE
+                if (badData && !song.isYoutube) StreamCache.invalidate(song.id)
                 val attempts = automaticRetryAttempts[song.id] ?: 0
                 if (attempts < 1) {
                     automaticRetryAttempts[song.id] = attempts + 1
