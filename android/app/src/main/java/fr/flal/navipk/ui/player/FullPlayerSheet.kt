@@ -44,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.Player
 import fr.flal.navipk.ui.components.CachedArtworkImage
 import fr.flal.navipk.api.SubsonicClient
@@ -73,12 +75,9 @@ fun FullPlayerSheet(
     val song = playerState.currentSong
     val coverUrl = song?.coverArtUrl(500)
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = NearBlack,
-        contentColor = OnPlayerPrimary,
-        dragHandle = null
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Box(
             modifier = Modifier
@@ -237,7 +236,10 @@ private fun NowPlayingContent(
             }
         }
 
-        if (!showLyrics) Spacer(modifier = Modifier.weight(1f))
+        Box(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
 
         val flipAngle by animateFloatAsState(
             targetValue = if (showLyrics) 180f else 0f,
@@ -251,7 +253,7 @@ private fun NowPlayingContent(
         }
         if (showLyrics) {
             Column(
-                modifier = Modifier.fillMaxWidth().weight(1f)
+                modifier = Modifier.fillMaxSize()
                     .padding(top = 12.dp)
             ) {
                 Row(
@@ -270,7 +272,6 @@ private fun NowPlayingContent(
                             fontSize = 17.sp, maxLines = 1)
                         Text(song?.artist ?: "Unknown artist", color = OnPlayerSecondary, fontSize = 13.sp, maxLines = 1)
                     }
-                    TextButton(onClick = { showLyrics = false }) { Text("Artwork", color = AccentBlue) }
                 }
                 LyricsPanel(
                     song = song,
@@ -357,8 +358,9 @@ private fun NowPlayingContent(
                 }
             }
         }
+        }
 
-        Spacer(modifier = Modifier.height(if (showLyrics) 8.dp else 28.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         AnimatedContent(
             targetState = song?.title ?: "",

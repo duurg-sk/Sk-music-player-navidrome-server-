@@ -106,12 +106,13 @@ fun SongsScreen(
         }
     }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(NearBlack)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
+        item {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
         LibrarySegmentedSwitcher(
             active = LibrarySection.SONGS,
             onNavigateToSongs = {},
@@ -122,11 +123,10 @@ fun SongsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Header card
-        Row(
+        // Let the title and actions use the full width on narrow phones.
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -142,7 +142,7 @@ fun SongsScreen(
                 Column {
                     Text(
                         text = "Songs Library",
-                        fontSize = 18.sp,
+                        fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
@@ -255,15 +255,16 @@ fun SongsScreen(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-
+        }
+        }
         when {
-            isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            isLoading -> item {
+                Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = AccentBlue)
                 }
             }
-            loadError != null -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            loadError != null -> item {
+                Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(loadError ?: "Could not load songs", color = TextSecondary, fontSize = 14.sp)
                         Spacer(modifier = Modifier.height(10.dp))
@@ -273,19 +274,12 @@ fun SongsScreen(
                     }
                 }
             }
-            displayedSongs.isEmpty() -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            displayedSongs.isEmpty() -> item {
+                Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     Text("No songs found", color = TextSecondary, fontSize = 14.sp)
                 }
             }
             else -> {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(CardDark)
-                        .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
-                ) {
                     itemsIndexed(displayedSongs, key = { index, song -> "${song.id}-$index" }) { index, song ->
                         SongItem(
                             song = song,
@@ -294,7 +288,6 @@ fun SongsScreen(
                             onClick = { onPlaySong(song, displayedSongs) }
                         )
                     }
-                }
             }
         }
     }

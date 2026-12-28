@@ -209,7 +209,6 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         modifier = Modifier
                             .background(Color.Transparent)
                             .navigationBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 5.dp)
                     ) {
                         if (playerState.currentSong != null) {
                             MiniPlayer(
@@ -220,9 +219,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         NavigationBar(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(70.dp)
-                                .clip(RoundedCornerShape(25.dp))
-                                .border(1.dp, SkCardBorder, RoundedCornerShape(25.dp)),
+                                .height(64.dp),
                             containerColor = SurfaceDark,
                             tonalElevation = 0.dp
                         ) {

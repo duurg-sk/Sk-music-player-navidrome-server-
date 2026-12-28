@@ -90,7 +90,7 @@ fun SkTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .height(74.dp)
+                    .height(64.dp)
                     .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -122,16 +122,9 @@ fun SkTopBar(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        if (title.equals("Listen Now", ignoreCase = true)) "YOUR MUSIC SPACE" else "SK MUSIC PLAYER",
-                        color = AccentBlue,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
-                    )
-                    Text(
                         title,
                         color = TextPrimary,
-                        fontSize = 19.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = (-0.45).sp,
                         maxLines = 1,
@@ -179,20 +172,20 @@ fun LibrarySegmentedSwitcher(
     onNavigateToYears: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(SurfaceDark).border(1.dp, SkCardBorder, RoundedCornerShape(24.dp))
-            .padding(5.dp).horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = Modifier.fillMaxWidth()
+            .background(SurfaceDark, RoundedCornerShape(16.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        SegmentedTabItem("Songs", Icons.Default.MusicNote, active == LibrarySection.SONGS, onNavigateToSongs)
-        SegmentedTabItem("Artists", Icons.Default.People, active == LibrarySection.ARTISTS, onNavigateToArtists)
-        SegmentedTabItem("Albums", Icons.Default.DiscFull, active == LibrarySection.ALBUMS, onNavigateToAlbums)
-        SegmentedTabItem("By year", Icons.Default.CalendarMonth, active == LibrarySection.YEARS, onNavigateToYears)
+        SegmentedTabItem("Songs", Icons.Default.MusicNote, active == LibrarySection.SONGS, onNavigateToSongs, Modifier.weight(1f))
+        SegmentedTabItem("Artists", Icons.Default.People, active == LibrarySection.ARTISTS, onNavigateToArtists, Modifier.weight(1f))
+        SegmentedTabItem("Albums", Icons.Default.DiscFull, active == LibrarySection.ALBUMS, onNavigateToAlbums, Modifier.weight(1f))
+        SegmentedTabItem("By year", Icons.Default.CalendarMonth, active == LibrarySection.YEARS, onNavigateToYears, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun SegmentedTabItem(label: String, icon: ImageVector, isActive: Boolean, onClick: () -> Unit) {
+private fun SegmentedTabItem(label: String, icon: ImageVector, isActive: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val background by animateColorAsState(
         if (isActive) AccentBlue.copy(alpha = 0.18f) else Color.Transparent,
         animationSpec = spring(stiffness = 500f),
@@ -203,13 +196,13 @@ private fun SegmentedTabItem(label: String, icon: ImageVector, isActive: Boolean
         animationSpec = spring(stiffness = 500f),
         label = "libraryTabForeground"
     )
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(background)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).background(background)
+            .clickable(onClick = onClick).padding(horizontal = 2.dp, vertical = 8.dp)
     ) {
         Icon(icon, contentDescription = null, tint = foreground, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.height(4.dp))
         Text(label, color = foreground, fontSize = 12.sp, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
     }
 }

@@ -212,33 +212,37 @@ fun LibraryScreen(
                 ) {
                     topSongs.firstOrNull()?.let { featured ->
                         item(span = { GridItemSpan(2) }) {
-                            Row(
+                            Box(
                                 modifier = Modifier.fillMaxWidth()
+                                    .height(220.dp)
                                     .clip(RoundedCornerShape(24.dp))
                                     .background(Brush.horizontalGradient(listOf(MixCardStart, MixCardEnd)))
                                     .border(1.dp, SkCardBorderStrong, RoundedCornerShape(24.dp))
                                     .clickable { onPlaySong(featured, topSongs) }
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Library spotlight", color = AccentBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(featured.title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                                CachedArtworkImage(
+                                    imageUrl = featured.coverArtUrl(500),
+                                    cacheKey = "spotlight-hero-" + (featured.coverArt ?: featured.id),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(Modifier.fillMaxSize().background(
+                                    Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC160B29), Color(0xFF160B29)))
+                                ))
+                                Column(
+                                    Modifier.align(Alignment.BottomStart).padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text("Library spotlight", color = Color(0xFFD8C4FF), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(featured.title, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(featured.artist ?: "Unknown artist", color = TextSecondary, fontSize = 13.sp,
+                                    Text(featured.artist ?: "Unknown artist", color = Color(0xFFE4D9F3), fontSize = 14.sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(18.dp))
-                                        Text("Play tracks", color = AccentBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                        Text("Play tracks", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
-                                CachedArtworkImage(
-                                    imageUrl = featured.coverArtUrl(300),
-                                    cacheKey = "spotlight-" + (featured.coverArt ?: featured.id),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(112.dp).clip(RoundedCornerShape(16.dp)).background(CardDark)
-                                )
                             }
                         }
                     }

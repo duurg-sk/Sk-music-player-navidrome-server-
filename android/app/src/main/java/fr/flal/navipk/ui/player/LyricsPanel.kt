@@ -90,7 +90,7 @@ fun LyricsPanel(
     }
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxWidth().heightIn(min = 240.dp, max = 520.dp)
+        modifier = modifier.fillMaxWidth()
     ) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
