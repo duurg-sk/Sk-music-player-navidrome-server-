@@ -117,6 +117,13 @@ class PreferencesManager(context: Context) {
         }
     }
 
+    fun getArtworkTapAction(): String = prefs.getString("artwork_tap_action", "lyrics") ?: "lyrics"
+    fun setArtworkTapAction(action: String) {
+        if (action in setOf("lyrics", "none")) {
+            prefs.edit().putString("artwork_tap_action", action).apply()
+        }
+    }
+
     fun getPlayerArtworkStyle(): String = prefs.getString("player_artwork_style", "rounded") ?: "rounded"
     fun setPlayerArtworkStyle(style: String) {
         if (style in setOf("rounded", "square", "circle")) {

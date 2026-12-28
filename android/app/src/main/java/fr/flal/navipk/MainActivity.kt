@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import androidx.core.view.WindowCompat
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -130,6 +129,14 @@ private val navTabs = listOf(
 @Composable
 fun NaviPKApp(preferencesManager: PreferencesManager) {
     val navController = rememberNavController()
+
+    // Library tabs replace each other so repeated browsing never builds a stack.
+    fun openLibrarySection(route: String) {
+        navController.navigate(route) {
+            popUpTo("library") { inclusive = false }
+            launchSingleTop = true
+        }
+    }
     val playerState by PlayerManager.state.collectAsState()
     val startDestination = if (preferencesManager.isLoggedIn()) "library" else "login"
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -185,7 +192,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onOpenSearch = if (currentRoute != "search") {
                             {
                                 navController.navigate("search") {
-                                    popUpTo(navController.graph.findStartDestination().id) {
+                                    popUpTo("library") {
                                         saveState = true
                                     }
                                     launchSingleTop = true
@@ -233,12 +240,13 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
+                                        if (tab.route == "library") {
+                                            navController.popBackStack("library", inclusive = false)
+                                        } else {
+                                            navController.navigate(tab.route) {
+                                                popUpTo("library") { inclusive = false }
+                                                launchSingleTop = true
                                             }
-                                            launchSingleTop = true
-                                            restoreState = true
                                         }
                                     },
                                     icon = {
@@ -312,20 +320,20 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                             navController.navigate("album/$albumId")
                         },
                         onArtistsClick = {
-                            navController.navigate("artists")
+                            openLibrarySection("artists")
                         },
                         onSongsClick = {
-                            navController.navigate("songs")
+                            openLibrarySection("songs")
                         },
                         onAlbumsClick = {
-                            navController.navigate("albums")
+                            openLibrarySection("albums")
                         },
                         onYearsClick = {
-                            navController.navigate("years")
+                            openLibrarySection("years")
                         },
                         onSearchClick = {
                             navController.navigate("search") {
-                                popUpTo(navController.graph.findStartDestination().id) {
+                                popUpTo("library") {
                                     saveState = true
                                 }
                                 launchSingleTop = true
@@ -341,9 +349,9 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
 
                 composable("songs") {
                     SongsScreen(
-                        onNavigateToArtists = { navController.navigate("artists") { launchSingleTop = true } },
-                        onNavigateToAlbums = { navController.navigate("albums") { launchSingleTop = true } },
-                        onNavigateToYears = { navController.navigate("years") { launchSingleTop = true } },
+                        onNavigateToArtists = { openLibrarySection("artists") },
+                        onNavigateToAlbums = { openLibrarySection("albums") },
+                        onNavigateToYears = { openLibrarySection("years") },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
                             showFullPlayer = true
@@ -354,17 +362,17 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                 composable("albums") {
                     AlbumsScreen(
                         onAlbumClick = { albumId -> navController.navigate("album/$albumId") },
-                        onNavigateToSongs = { navController.navigate("songs") { launchSingleTop = true } },
-                        onNavigateToArtists = { navController.navigate("artists") { launchSingleTop = true } },
-                        onNavigateToYears = { navController.navigate("years") { launchSingleTop = true } }
+                        onNavigateToSongs = { openLibrarySection("songs") },
+                        onNavigateToArtists = { openLibrarySection("artists") },
+                        onNavigateToYears = { openLibrarySection("years") }
                     )
                 }
 
                 composable("years") {
                     YearsScreen(
-                        onNavigateToSongs = { navController.navigate("songs") { launchSingleTop = true } },
-                        onNavigateToArtists = { navController.navigate("artists") { launchSingleTop = true } },
-                        onNavigateToAlbums = { navController.navigate("albums") { launchSingleTop = true } },
+                        onNavigateToSongs = { openLibrarySection("songs") },
+                        onNavigateToArtists = { openLibrarySection("artists") },
+                        onNavigateToAlbums = { openLibrarySection("albums") },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
                             showFullPlayer = true
@@ -393,9 +401,9 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onArtistClick = { artistId ->
                             navController.navigate("artist/$artistId")
                         },
-                        onNavigateToSongs = { navController.navigate("songs") { launchSingleTop = true } },
-                        onNavigateToAlbums = { navController.navigate("albums") { launchSingleTop = true } },
-                        onNavigateToYears = { navController.navigate("years") { launchSingleTop = true } }
+                        onNavigateToSongs = { openLibrarySection("songs") },
+                        onNavigateToAlbums = { openLibrarySection("albums") },
+                        onNavigateToYears = { openLibrarySection("years") }
                     )
                 }
 

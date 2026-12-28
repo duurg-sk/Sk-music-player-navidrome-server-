@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -137,6 +140,7 @@ private fun NowPlayingContent(
         else -> 18f
     }
     val artworkStyle = playerPreferences.getPlayerArtworkStyle()
+    val artworkTapAction = playerPreferences.getArtworkTapAction()
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     val ytFavIds by YouTubeLibraryManager.favoriteSongIds.collectAsState()
@@ -166,6 +170,7 @@ private fun NowPlayingContent(
         }
     }
     val scope = rememberCoroutineScope()
+    var showMoreOptions by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
@@ -183,9 +188,13 @@ private fun NowPlayingContent(
 
     val coverUrl = song?.coverArtUrl(500)
 
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val playerHeight = maxHeight.coerceAtLeast(560.dp)
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .height(playerHeight)
             .padding(horizontal = 24.dp)
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -289,9 +298,10 @@ private fun NowPlayingContent(
                     rotationY = flipAngle
                     cameraDistance = 20f * density
                 }
-                .clip(RoundedCornerShape(20.dp))
+                .clip(artworkShape)
+                .clickable(enabled = artworkTapAction == "lyrics") { showLyrics = true }
                 .background(CardDark)
-                .border(1.dp, SkCardBorderStrong, RoundedCornerShape(20.dp)),
+                .border(1.dp, SkCardBorderStrong, artworkShape),
             contentAlignment = Alignment.Center
         ) {
             if (!showLyricsFace) {
@@ -405,26 +415,6 @@ private fun NowPlayingContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = { showLyrics = !showLyrics }) {
-                Text(if (showLyrics) "Artwork" else "Lyrics", color = if (showLyrics) AccentBlue else OnPlayerSecondary)
-            }
-            TextButton(onClick = { showHistory = true }) {
-                Text("History", color = OnPlayerSecondary)
-            }
-            TextButton(onClick = { showSleepTimer = true }) {
-                Text(
-                    sleepTimer?.let {
-                        when {
-                            it.endOfTrack -> "Sleep: end of song"
-                            it.remainingTracks != null -> "Sleep: after ${it.remainingTracks} songs"
-                            else -> "Sleep: " + (((it.deadlineMillis - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L).toString() + " min")
-                        }
-                    } ?: "Sleep timer",
-                    color = AccentBlue
-                )
-            }
-        }
         if (showHistory) {
             val history = fr.flal.navipk.player.PhaseTwoManager.getHistory().take(12)
             AlertDialog(
@@ -833,12 +823,24 @@ private fun NowPlayingContent(
                 }
             }
 
-            IconButton(onClick = onQueueClick) {
-                Icon(
-                    Icons.Default.QueueMusic,
-                    contentDescription = "Queue",
-                    tint = OnPlayerSecondary
-                )
+            Box {
+                IconButton(onClick = { showMoreOptions = true }) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "More player options", tint = OnPlayerSecondary)
+                }
+                DropdownMenu(expanded = showMoreOptions, onDismissRequest = { showMoreOptions = false }) {
+                    DropdownMenuItem(
+                        text = { Text(if (showLyrics) "Show artwork" else "Lyrics") },
+                        onClick = { showMoreOptions = false; showLyrics = !showLyrics }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Listening history") },
+                        onClick = { showMoreOptions = false; showHistory = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (sleepTimer != null) "Sleep timer · active" else "Sleep timer") },
+                        onClick = { showMoreOptions = false; showSleepTimer = true }
+                    )
+                }
             }
         }
 
@@ -918,6 +920,7 @@ private fun NowPlayingContent(
             )
         }
 
+    }
     }
 }
 

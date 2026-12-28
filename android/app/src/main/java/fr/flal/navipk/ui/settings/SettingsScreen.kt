@@ -55,6 +55,7 @@ fun SettingsScreen(
     var saveToPlaylistEnabled by remember { mutableStateOf(preferencesManager.isSaveToPlaylistEnabled()) }
     var accentPreset by remember { mutableStateOf(preferencesManager.getAccentPreset()) }
     var lyricsTextSize by remember { mutableStateOf(preferencesManager.getLyricsTextSize()) }
+    var artworkTapAction by remember { mutableStateOf(preferencesManager.getArtworkTapAction()) }
     var artworkStyle by remember { mutableStateOf(preferencesManager.getPlayerArtworkStyle()) }
 
     Column(
@@ -232,7 +233,7 @@ fun SettingsScreen(
 
         SettingsSectionTitle(
             title = "APPEARANCE",
-            subtitle = "Choose your player accent",
+            subtitle = "Theme, artwork and lyrics",
             icon = Icons.Default.AutoAwesome,
             accent = AccentBlue
         )
@@ -282,7 +283,11 @@ fun SettingsScreen(
                     color = TextSecondary,
                     fontSize = 12.sp
                 )
-                HorizontalDivider(color = SkCardBorder)
+            }
+        }
+        SettingsGroup {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Player display", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text("Lyrics text size", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("small", "medium", "large").forEach { size ->
@@ -296,6 +301,7 @@ fun SettingsScreen(
                         )
                     }
                 }
+                HorizontalDivider(color = SkCardBorder)
                 Text("Album artwork shape", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("rounded", "square", "circle").forEach { style ->
@@ -306,6 +312,21 @@ fun SettingsScreen(
                                 preferencesManager.setPlayerArtworkStyle(style)
                             },
                             label = { Text(style.replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                HorizontalDivider(color = SkCardBorder)
+                Text("Tap album art", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Choose what happens when you tap the artwork in Now Playing.", color = TextSecondary, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("lyrics" to "Show lyrics", "none" to "Do nothing").forEach { (action, label) ->
+                        FilterChip(
+                            selected = artworkTapAction == action,
+                            onClick = {
+                                artworkTapAction = action
+                                preferencesManager.setArtworkTapAction(action)
+                            },
+                            label = { Text(label) }
                         )
                     }
                 }
