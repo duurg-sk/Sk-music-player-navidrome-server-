@@ -1,5 +1,8 @@
 package fr.flal.navipk.ui.player
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
@@ -43,15 +46,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.Player
 import fr.flal.navipk.ui.components.CachedArtworkImage
 import fr.flal.navipk.api.SubsonicClient
@@ -81,20 +79,17 @@ fun FullPlayerSheet(
     val song = playerState.currentSong
     val coverUrl = song?.coverArtUrl(500)
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    BackHandler {
+        if (showQueue) showQueue = false else onDismiss()
+    }
+    // Use the activity's window so system-bar insets match the main app.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NearBlack)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
-        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-        SideEffect {
-            if (dialogWindow != null) WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(NearBlack)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
             if (!ThemeMode.isLight && coverUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 CachedArtworkImage(
                     imageUrl = coverUrl,
@@ -128,7 +123,6 @@ fun FullPlayerSheet(
                     )
                 }
             }
-        }
     }
 }
 

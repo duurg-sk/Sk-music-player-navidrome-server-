@@ -330,6 +330,13 @@ fun SettingsScreen(
         }
 
         Text(
+            "Version ${fr.flal.navipk.BuildConfig.VERSION_NAME} (${fr.flal.navipk.BuildConfig.VERSION_CODE})",
+            fontSize = 12.sp,
+            color = TextSecondary,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Text(
             "NaviPK  ·  Powered by Navidrome and YouTube Music Autoplay",
             fontSize = 11.sp,
             color = TextMuted,
