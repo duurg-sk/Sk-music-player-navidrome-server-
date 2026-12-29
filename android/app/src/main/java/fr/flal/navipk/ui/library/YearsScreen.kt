@@ -140,7 +140,7 @@ fun YearsScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (allSelected) AccentAmber else Color.White.copy(alpha = 0.06f))
+                    .background(if (allSelected) AccentAmber else TextPrimary.copy(alpha = 0.06f))
                     .clickable { selectedDecade = null }
                     .padding(horizontal = 12.dp, vertical = 7.dp)
             ) {
@@ -148,7 +148,7 @@ fun YearsScreen(
                     text = "All Decades (${yearGroups.size})",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (allSelected) Color.Black else TextSecondary
+                    color = if (allSelected) (if (ThemeMode.isLight) Color.White else Color.Black) else TextSecondary
                 )
             }
             decades.forEach { dec ->
@@ -156,7 +156,7 @@ fun YearsScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSelected) AccentAmber else Color.White.copy(alpha = 0.06f))
+                        .background(if (isSelected) AccentAmber else TextPrimary.copy(alpha = 0.06f))
                         .clickable { selectedDecade = if (isSelected) null else dec }
                         .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
@@ -164,7 +164,7 @@ fun YearsScreen(
                         text = "${dec}s",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isSelected) Color.Black else TextSecondary
+                        color = if (isSelected) (if (ThemeMode.isLight) Color.White else Color.Black) else TextSecondary
                     )
                 }
             }
@@ -253,9 +253,9 @@ fun YearsScreen(
                                             }
                                             .padding(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp))
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = if (ThemeMode.isLight) Color.White else Color.Black, modifier = Modifier.size(15.dp))
                                         Spacer(modifier = Modifier.width(3.dp))
-                                        Text("Play", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                                        Text("Play", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (ThemeMode.isLight) Color.White else Color.Black)
                                     }
 
                                     IconButton(

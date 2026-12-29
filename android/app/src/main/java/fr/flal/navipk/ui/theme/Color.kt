@@ -24,7 +24,7 @@ val SkCardBorder get() = tone(0x1FFFFFFF, 0x24281739)
 val SkCardBorderStrong get() = tone(0x30FFFFFF, 0x40281739)
 val TextPrimary get() = tone(0xFFF6F0FF, 0xFF281739)
 val TextSecondary get() = tone(0xFFBEB0D0, 0xFF665378)
-val TextMuted get() = tone(0xFF9485A6, 0xFF756487)
+val TextMuted get() = tone(0xFFB7A8CA, 0xFF605073)
 
 private var accent by mutableStateOf(Color(0xFFB696FF))
 private var accentDark by mutableStateOf(Color(0xFF6652A8))
@@ -47,12 +47,12 @@ object AccentPalette {
 val AccentIndigo get() = tone(0xFF9E8BEB, 0xFF59429E)
 val AccentPurple = Color(0xFF9B72F4)
 val AccentPurpleLight get() = tone(0xFFC5A7FF, 0xFF6742A8)
-val AccentEmerald = Color(0xFF58D6A0)
-val AccentAmber = Color(0xFFFFC36B)
-val AccentRose = Color(0xFFFF7894)
+val AccentEmerald get() = tone(0xFF66E5AC, 0xFF006B43)
+val AccentAmber get() = tone(0xFFFFC36B, 0xFF805000)
+val AccentRose get() = tone(0xFFFF8DA5, 0xFFA62949)
 val MixCardStart get() = tone(0xFF302044, 0xFFE8DDF8)
 val MixCardEnd get() = tone(0xFF1D152D, 0xFFF4EDFC)
-val PlayerOverlay get() = tone(0xB3100B1B, 0xE6F2EDF9)
+val PlayerOverlay get() = tone(0xE6100B1B, 0xF2F2EDF9)
 val OnPlayerPrimary get() = TextPrimary
 val OnPlayerSecondary get() = TextSecondary
 val OnPlayerTertiary get() = TextMuted

@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         preferencesManager = PreferencesManager(this)
         ThemeMode.set(preferencesManager.getThemeMode())
-        AccentPalette.apply(preferencesManager.getAccentPreset())
+        AccentPalette.apply("violet")
         Artwork.install(this, preferencesManager.getArtworkCacheMb())
         CacheManager.init(this)
         StreamCache.init(this, preferencesManager)

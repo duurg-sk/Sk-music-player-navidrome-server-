@@ -156,7 +156,7 @@ fun LoginScreen(
                 text = "Username",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFFD4D4D4),
+                color = TextPrimary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 6.dp)
@@ -184,7 +184,7 @@ fun LoginScreen(
                 text = "Password",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFFD4D4D4),
+                color = TextPrimary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 6.dp)
@@ -229,7 +229,7 @@ fun LoginScreen(
                 ) {
                     Text(
                         text = errorMessage!!,
-                        color = Color(0xFFFDA4AF),
+                        color = AccentRose,
                         fontSize = 12.sp
                     )
                 }

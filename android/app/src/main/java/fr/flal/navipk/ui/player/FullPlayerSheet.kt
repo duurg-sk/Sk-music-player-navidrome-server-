@@ -43,6 +43,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -82,12 +85,15 @@ fun FullPlayerSheet(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            if (dialogWindow != null) WindowCompat.setDecorFitsSystemWindows(dialogWindow, false)
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(NearBlack)
-                .statusBarsPadding()
-                .displayCutoutPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
             if (!ThemeMode.isLight && coverUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 CachedArtworkImage(
@@ -632,6 +638,10 @@ private fun NowPlayingContent(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+    }
+    }
+    val actionsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+    Column(modifier = panelModifier, horizontalAlignment = Alignment.CenterHorizontally) {
         // Action bar
         val cachedSongIds by CacheManager.cachedSongIds.collectAsState()
         val downloadStates by CacheManager.downloadStates.collectAsState()
@@ -854,7 +864,7 @@ private fun NowPlayingContent(
     }
 
     Column(
-        Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp)
+        Modifier.fillMaxSize().padding(horizontal = 16.dp)
     ) {
         // Header row matching preview
         Row(
@@ -928,15 +938,23 @@ private fun NowPlayingContent(
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                     artworkPanel(Modifier.weight(0.44f).fillMaxHeight())
                     Spacer(Modifier.width(16.dp))
-                    controlsPanel(
-                        Modifier.weight(0.56f).fillMaxHeight().verticalScroll(rememberScrollState())
-                    )
+                    Column(Modifier.weight(0.56f).fillMaxHeight()) {
+                        Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                            controlsPanel(Modifier.fillMaxWidth())
+                        }
+                        actionsPanel(Modifier.fillMaxWidth())
+                    }
                 }
             } else {
-                val contentHeight = maxHeight.coerceAtLeast(560.dp)
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(contentHeight)) {
-                    artworkPanel(Modifier.fillMaxWidth().weight(1f))
-                    controlsPanel(Modifier.fillMaxWidth())
+                Column(Modifier.fillMaxSize()) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                        val contentHeight = maxHeight.coerceAtLeast(400.dp)
+                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(contentHeight)) {
+                            artworkPanel(Modifier.fillMaxWidth().weight(1f))
+                            controlsPanel(Modifier.fillMaxWidth())
+                        }
+                    }
+                    actionsPanel(Modifier.fillMaxWidth())
                 }
             }
         }

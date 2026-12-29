@@ -276,7 +276,7 @@ fun PlaylistsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
+                        .background(TextPrimary.copy(alpha = 0.06f))
                         .border(1.dp, SkCardBorder, RoundedCornerShape(10.dp))
                         .clickable { showImportDialog = true }
                         .padding(horizontal = 10.dp, vertical = 6.dp)

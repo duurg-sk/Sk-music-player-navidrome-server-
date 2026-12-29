@@ -53,7 +53,6 @@ fun SettingsScreen(
     var autoplayEnabled by remember { mutableStateOf(preferencesManager.isAutoplayEnabled()) }
     var autoQueueAllowed by remember { mutableStateOf(preferencesManager.isAutoQueueAdditionEnabled()) }
     var saveToPlaylistEnabled by remember { mutableStateOf(preferencesManager.isSaveToPlaylistEnabled()) }
-    var accentPreset by remember { mutableStateOf(preferencesManager.getAccentPreset()) }
     var lyricsTextSize by remember { mutableStateOf(preferencesManager.getLyricsTextSize()) }
     var artworkTapAction by remember { mutableStateOf(preferencesManager.getArtworkTapAction()) }
     var artworkStyle by remember { mutableStateOf(preferencesManager.getPlayerArtworkStyle()) }
@@ -252,37 +251,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-                HorizontalDivider(color = SkCardBorder)
-                Text("Accent colour", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                ) {
-                    listOf(
-                        "lime" to Color(0xFFC4F078),
-                        "blue" to Color(0xFF79B8FF),
-                        "violet" to Color(0xFFB6A8FF),
-                        "rose" to Color(0xFFFF9FB2)
-                    ).forEach { (preset, color) ->
-                        FilterChip(
-                            selected = accentPreset == preset,
-                            onClick = {
-                                accentPreset = preset
-                                preferencesManager.setAccentPreset(preset)
-                                AccentPalette.apply(preset)
-                            },
-                            label = { Text(preset.replaceFirstChar { it.uppercase() }) },
-                            leadingIcon = {
-                                Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-                            }
-                        )
-                    }
-                }
-                Text(
-                    "The accent is applied across the player controls and Material components.",
-                    color = TextSecondary,
-                    fontSize = 12.sp
-                )
             }
         }
         SettingsGroup {

@@ -140,7 +140,7 @@ fun AlbumsScreen(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White.copy(alpha = 0.06f))
+                    .background(TextPrimary.copy(alpha = 0.06f))
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = TextSecondary, modifier = Modifier.size(18.dp))
             }
@@ -186,7 +186,7 @@ fun AlbumsScreen(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) AccentIndigo else Color.White.copy(alpha = 0.06f))
+                        .background(if (selected) AccentIndigo else TextPrimary.copy(alpha = 0.06f))
                         .border(1.dp, if (selected) AccentIndigo else SkCardBorder, RoundedCornerShape(10.dp))
                         .clickable { sortOption = option }
                         .padding(horizontal = 12.dp, vertical = 6.dp)

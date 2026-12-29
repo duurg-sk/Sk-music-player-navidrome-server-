@@ -28,7 +28,7 @@ private fun skDarkScheme(): ColorScheme = darkColorScheme(
     secondaryContainer = SurfaceVariantDark,
     onSecondaryContainer = TextPrimary,
     tertiary = AccentPurple,
-    onTertiary = Color.White,
+    onTertiary = Color(0xFF201034),
     background = NearBlack,
     onBackground = TextPrimary,
     surface = SurfaceDark,
@@ -39,11 +39,11 @@ private fun skDarkScheme(): ColorScheme = darkColorScheme(
     surfaceContainerLow = SkNavBg,
     surfaceContainer = SurfaceDark,
     surfaceContainerHigh = CardDark,
-    surfaceContainerHighest = Color(0xFF263329),
+    surfaceContainerHighest = CardDark,
     outline = SkCardBorderStrong,
     outlineVariant = SkCardBorder,
     error = AccentRose,
-    onError = Color.White
+    onError = NearBlack
 )
 
 @Composable

@@ -113,7 +113,7 @@ fun FavoritesScreen(
             ) {
                 if (loadError != null) {
                     item {
-                        Text(loadError ?: "Could not load favorites", color = Color(0xFFFDA4AF), fontSize = 12.sp)
+                        Text(loadError ?: "Could not load favorites", color = AccentRose, fontSize = 12.sp)
                     }
                 }
 

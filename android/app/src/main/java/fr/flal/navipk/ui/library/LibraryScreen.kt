@@ -189,7 +189,7 @@ fun LibraryScreen(
                             .border(1.dp, AccentRose.copy(alpha = 0.25f), RoundedCornerShape(24.dp))
                             .padding(24.dp)
                     ) {
-                        Text(errorMessage ?: "Connection error", color = Color(0xFFFDA4AF), fontSize = 13.sp)
+                        Text(errorMessage ?: "Connection error", color = AccentRose, fontSize = 13.sp)
                         Spacer(modifier = Modifier.height(14.dp))
                         Button(
                             onClick = { loadHome() },
@@ -309,7 +309,7 @@ fun LibraryScreen(
                                     text = "SEARCH",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF6EE7B7)
+                                    color = AccentEmerald
                                 )
                             }
                         }
@@ -761,7 +761,7 @@ private fun QuickNavPill(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = 0.06f))
+            .background(TextPrimary.copy(alpha = 0.06f))
             .border(1.dp, SkCardBorder, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 9.dp)
