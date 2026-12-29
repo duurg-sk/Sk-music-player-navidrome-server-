@@ -315,7 +315,7 @@ export const SongsScreen: React.FC<SongsScreenProps> = ({
       )}
 
       {/* Top Segmented Navigation Switcher: Songs / Artists / Albums / Years */}
-      <div className="flex items-center gap-1.5 p-1 bg-[#13131c] border border-white/10 rounded-2xl mb-4 overflow-x-auto scrollbar-none">
+      <div className="library-switcher flex items-center gap-1.5 p-1 bg-[#13131c] border border-white/10 rounded-2xl mb-4 overflow-x-auto scrollbar-none">
         <button
           className="flex-1 min-w-[100px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md shadow-blue-500/20"
         >

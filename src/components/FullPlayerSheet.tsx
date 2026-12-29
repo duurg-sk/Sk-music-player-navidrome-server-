@@ -526,16 +526,19 @@ export const FullPlayerSheet: React.FC<FullPlayerSheetProps> = ({ onNavigateToDo
         </div>
       ) : (
         /* Synced Lyrics View */
-        <div className="flex-1 flex flex-col px-6 py-2 max-w-md mx-auto w-full min-h-0 relative">
+        <div className="lyrics-view flex-1 flex flex-col px-6 py-2 mx-auto w-full min-h-0 relative">
           {/* Lyrics Header & Controls */}
-          <div className="flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
-            <div>
+          <div className="lyrics-heading flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              {cover && <img src={cover} alt="" className="lyrics-cover" />}
+              <div className="min-w-0">
               <h3 className="text-sm font-semibold text-white truncate max-w-[200px]">
                 {song.title}
               </h3>
               <p className="text-xs text-neutral-400 truncate max-w-[200px]">
                 {song.artist || 'Unknown Artist'}
               </p>
+              </div>
             </div>
             <div className="flex items-center gap-2">
               {lyricsData?.isSynced && (
@@ -559,7 +562,7 @@ export const FullPlayerSheet: React.FC<FullPlayerSheetProps> = ({ onNavigateToDo
           <div
             ref={lyricsContainerRef}
             onScroll={handleLyricsScroll}
-            className="flex-1 overflow-y-auto py-6 space-y-5 text-center relative scrollbar-none min-h-0"
+            className="lyrics-scroll flex-1 overflow-y-auto py-6 relative scrollbar-none min-h-0"
           >
             {isLoadingLyrics ? (
               <div className="h-full flex flex-col items-center justify-center text-neutral-400 gap-3 py-16">
@@ -605,13 +608,7 @@ export const FullPlayerSheet: React.FC<FullPlayerSheetProps> = ({ onNavigateToDo
                     key={`${line.time}-${idx}`}
                     ref={isActive ? activeLineRef : null}
                     onClick={() => seekTo(line.time)}
-                    className={`cursor-pointer transition-all duration-300 px-4 py-1.5 rounded-xl ${
-                      isActive
-                        ? 'text-white font-bold text-lg sm:text-xl scale-105 bg-white/10 shadow-lg text-shadow-glow'
-                        : isPassed
-                        ? 'text-neutral-400 font-medium text-sm sm:text-base hover:text-neutral-200'
-                        : 'text-neutral-500 font-normal text-sm sm:text-base hover:text-neutral-300'
-                    }`}
+                    className={`lyric-line ${isActive ? 'current' : isPassed ? 'passed' : ''}`}
                   >
                     <p className="leading-relaxed">{line.text}</p>
                     {isActive && (

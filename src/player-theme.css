@@ -82,6 +82,15 @@ body, .app-shell { background: var(--canvas); color: var(--ink); }
   border-radius: 16px; box-shadow: 0 12px 36px #160b2780;
 }
 .home-workspace { max-width: 1200px; padding: 24px 28px 140px; }
+.library-switcher { background-color: #171322; }
+:root .app-shell .library-switcher button { color: #ffe16a; }
+:root .app-shell .library-switcher button:hover { color: #fff0a6; }
+.library-switcher button:first-child {
+  background: #49316d;
+  color: #ffe16a;
+}
+.library-switcher button span { color: inherit; }
+.library-switcher button:focus-visible { outline: 2px solid #ffe16a; outline-offset: -2px; }
 .home-workspace { display: flex; flex-direction: column; }
 .home-workspace > .popular-tracks { order: 1; }
 .home-workspace > .library-mixes { order: 2; }
@@ -96,6 +105,18 @@ body, .app-shell { background: var(--canvas); color: var(--ink); }
   border-radius: 22px; box-shadow: 0 16px 36px #150b2a50;
 }
 .now-playing-controls input[type="range"] { accent-color: var(--accent); }
+.lyrics-view { max-width: 640px; }
+.lyrics-heading { border-color: var(--edge); }
+.lyrics-cover { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; }
+.lyrics-scroll { padding: 24px 8px 32px; text-align: left; }
+.lyric-line {
+  padding: 12px 8px; border-radius: 12px; color: var(--muted);
+  font-size: clamp(19px, 3vw, 28px); font-weight: 650; line-height: 1.35;
+  cursor: pointer; transition: color .2s, background-color .2s;
+}
+.lyric-line.current { color: var(--ink); background: var(--raised); font-weight: 750; }
+.lyric-line:hover { color: var(--ink); }
+.lyric-line > span { color: var(--accent); }
 .mini-player { max-width: 640px; }
 .mini-player > div { background: var(--panel); color: var(--ink); border-color: var(--edge); }
 .mini-player h4 { color: var(--ink); }
