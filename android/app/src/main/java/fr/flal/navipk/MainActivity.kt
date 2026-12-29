@@ -528,8 +528,6 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                 }
             }
         }
-
-        }
         }
         if (showFullPlayer) {
             FullPlayerSheet(
