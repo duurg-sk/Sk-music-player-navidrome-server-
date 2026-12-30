@@ -1,5 +1,12 @@
 package fr.flal.navipk
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalWindowInfo
+import fr.flal.navipk.ui.player.settleSpring
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -156,6 +163,46 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    // How far the player sits below the screen: 0 is open, 1 is hidden.
+    val playerHidden = remember { Animatable(if (showFullPlayer) 0f else 1f) }
+    var draggingPlayer by remember { mutableStateOf(false) }
+    val windowHeight by rememberUpdatedState(LocalWindowInfo.current.containerSize.height.toFloat().coerceAtLeast(1f))
+    LaunchedEffect(showFullPlayer, draggingPlayer) {
+        if (draggingPlayer) return@LaunchedEffect
+        if (showFullPlayer) playerHidden.animateTo(0f, settleSpring) else playerHidden.snapTo(1f)
+    }
+    val miniPlayerDrag = Modifier.pointerInput(Unit) {
+        val velocity = VelocityTracker()
+        var travelled = 0f
+        fun finish(open: Boolean) {
+            scope.launch {
+                if (!open) {
+                    playerHidden.animateTo(1f, settleSpring)
+                    showFullPlayer = false
+                }
+                draggingPlayer = false
+            }
+        }
+        detectVerticalDragGestures(
+            onDragStart = {
+                velocity.resetTracking()
+                travelled = 0f
+                draggingPlayer = true
+                showFullPlayer = true
+            },
+            onDragCancel = { finish(false) },
+            onDragEnd = {
+                val speed = velocity.calculateVelocity().y
+                finish(speed < -800.dp.toPx() || (-travelled > windowHeight * 0.22f && speed < 800.dp.toPx()))
+            }
+        ) { change, amount ->
+            change.consume()
+            velocity.addPosition(change.uptimeMillis, change.position)
+            travelled += amount
+            scope.launch { playerHidden.snapTo((1f + travelled / windowHeight).coerceIn(0f, 1f)) }
+        }
+    }
+
     NaviPKTheme {
         val release = updateState.release
         if (release != null && release.tagName != preferencesManager.getDismissedVersion()) {
@@ -272,10 +319,12 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                             .navigationBarsPadding()
                     ) {
                         if (playerState.currentSong != null) {
-                            MiniPlayer(
-                                playerState = playerState,
-                                onExpand = { showFullPlayer = true }
-                            )
+                            Box(miniPlayerDrag) {
+                                MiniPlayer(
+                                    playerState = playerState,
+                                    onExpand = { showFullPlayer = true }
+                                )
+                            }
                         }
                         if (!useRail) NavigationBar(
                             modifier = Modifier
@@ -542,10 +591,12 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
         }
         }
         if (showFullPlayer) {
-            FullPlayerSheet(
-                playerState = playerState,
-                onDismiss = { showFullPlayer = false }
-            )
+            Box(Modifier.fillMaxSize().graphicsLayer { translationY = playerHidden.value * size.height }) {
+                FullPlayerSheet(
+                    playerState = playerState,
+                    onDismiss = { showFullPlayer = false }
+                )
+            }
         }
         }
     }

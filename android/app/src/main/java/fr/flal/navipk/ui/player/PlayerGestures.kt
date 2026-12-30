@@ -1,7 +1,8 @@
 package fr.flal.navipk.ui.player
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,21 +17,22 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
-import fr.flal.navipk.api.coverArtUrl
 import fr.flal.navipk.data.UiPrefs
 import fr.flal.navipk.api.Song
 import fr.flal.navipk.player.PlayerState
-import fr.flal.navipk.ui.components.CachedArtworkImage
 import fr.flal.navipk.ui.theme.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.sign
+
+val settleSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
 enum class SwipeAxis { HORIZONTAL, VERTICAL }
 
@@ -40,15 +42,14 @@ class PlayerSwipeState {
     val offset = Animatable(0f)
     var width by mutableFloatStateOf(1f)
     var height by mutableFloatStateOf(1f)
-    /** Set while the new song slides in, when no preview should be drawn. */
-    var entering by mutableStateOf(false)
+    /** The song being skipped to, held still while the player catches up. */
+    var committed by mutableStateOf<Song?>(null)
     val extent get() = if (axis == SwipeAxis.HORIZONTAL) width else height
 
     /** The action configured for the direction the finger is currently pulling. */
     val action: String
         get() {
             val value = offset.value
-            if (entering) return "entering"
             if (value == 0f) return "none"
             return actionFor(axis, value)
         }
@@ -80,7 +81,8 @@ fun Modifier.playerGestures(
     scope: CoroutineScope,
     playerState: State<PlayerState>,
     enabled: Boolean,
-    run: State<(String) -> Unit>
+    run: State<(String) -> Unit>,
+    openQueue: State<suspend (Float) -> Unit>
 ): Modifier = if (!enabled) pointerInput(Unit) { detectTapGestures { } } else this
     .pointerInput(UiPrefs.doubleTap, UiPrefs.longPress) {
         detectTapGestures(
@@ -98,7 +100,7 @@ fun Modifier.playerGestures(
         detectDragGestures(
             onDragStart = {
                 settling?.cancel()
-                state.entering = false
+                state.committed = null
                 velocity.resetTracking()
                 x = 0f
                 y = 0f
@@ -107,7 +109,7 @@ fun Modifier.playerGestures(
                 state.height = size.height.toFloat().coerceAtLeast(1f)
                 scope.launch { state.offset.snapTo(0f) }
             },
-            onDragCancel = { settling = scope.launch { state.offset.animateTo(0f) } },
+            onDragCancel = { settling = scope.launch { state.offset.animateTo(0f, settleSpring) } },
             onDragEnd = {
                 val speed = velocity.calculateVelocity().let {
                     if (state.axis == SwipeAxis.HORIZONTAL) it.x else it.y
@@ -121,28 +123,32 @@ fun Modifier.playerGestures(
                     val target = playerState.value.swipeTarget(action)
                     val skip = action == "next" || action == "previous"
                     when {
-                        !farEnough || action == "none" || (skip && target == null) -> state.offset.animateTo(0f)
+                        !farEnough || action == "none" || (skip && target == null) ->
+                            state.offset.animateTo(0f, settleSpring, speed)
                         skip -> {
-                            state.offset.animateTo(direction * state.extent, tween(180))
+                            state.committed = target
+                            state.offset.animateTo(direction * state.extent, settleSpring, speed)
+                            val from = playerState.value.currentIndex
                             run.value(action)
-                            // The new song enters from the side the swipe was heading towards.
-                            state.entering = true
-                            state.offset.snapTo(-direction * state.extent * 0.35f)
-                            state.offset.animateTo(0f, tween(220))
-                            state.entering = false
+                            // The preview is already in place, so wait for the real song before swapping.
+                            withTimeoutOrNull(600) {
+                                snapshotFlow { playerState.value.currentIndex }.first { it != from }
+                            }
+                            state.offset.snapTo(0f)
+                            state.committed = null
                         }
                         action == "close" -> {
-                            state.offset.animateTo(direction * state.extent, tween(220))
+                            state.offset.animateTo(direction * state.extent, settleSpring, speed)
                             run.value(action)
                         }
                         action == "queue" -> {
-                            state.offset.animateTo(direction * state.extent, tween(220))
-                            run.value(action)
+                            // Hand over to the queue sheet exactly where the finger left it.
+                            openQueue.value((abs(state.offset.value) / state.extent).coerceIn(0f, 1f))
                             state.offset.snapTo(0f)
                         }
                         else -> {
                             run.value(action)
-                            state.offset.animateTo(0f)
+                            state.offset.animateTo(0f, settleSpring)
                         }
                     }
                 }
@@ -169,31 +175,68 @@ fun Modifier.followClose(state: PlayerSwipeState): Modifier = graphicsLayer {
     }
 }
 
-/** Moves the now-playing content for every action except closing and opening the queue. */
+/** Nudges the screen for actions that have no animation of their own. */
 fun Modifier.followSwipe(state: PlayerSwipeState, playerState: PlayerState): Modifier = graphicsLayer {
     val action = state.action
     val factor = when (action) {
         "close", "queue" -> 0f
-        "next", "previous" -> if (playerState.swipeTarget(action) != null) 1f else 0.15f
-        "entering" -> 1f
+        "next", "previous" -> 0f
         "none" -> 0.08f
         else -> 0.25f
     }
     val shift = state.offset.value * factor
     if (state.axis == SwipeAxis.HORIZONTAL) translationX = shift else translationY = shift
-    if (factor == 1f) alpha = 1f - 0.5f * (abs(state.offset.value) / state.extent).coerceIn(0f, 1f)
 }
 
-/** What a swipe is about to do: the queue rising, the next song, or the action's name. */
+/**
+ * Keeps the current song under the finger with the next or previous one right beside it,
+ * like turning pages.
+ */
 @Composable
-fun BoxScope.SwipePreview(state: PlayerSwipeState, playerState: PlayerState, labels: Map<String, String>) {
-    val action by remember(state) { derivedStateOf { state.action } }
-    when (action) {
-        "queue" -> QueuePeek(state, playerState)
-        "next", "previous" -> playerState.swipeTarget(action)?.let { SongPeek(state, it, action) }
-        "none", "close", "entering" -> Unit
-        else -> Text(
-            labels[action].orEmpty(),
+fun SwipePages(
+    state: PlayerSwipeState,
+    playerState: PlayerState,
+    modifier: Modifier = Modifier,
+    page: @Composable (Song?) -> Unit
+) {
+    val neighbour by remember(state, playerState) {
+        derivedStateOf {
+            val action = state.action
+            if (action != "next" && action != "previous") null
+            else state.committed ?: playerState.swipeTarget(action)
+        }
+    }
+    Box(
+        modifier.graphicsLayer {
+            val action = state.action
+            if (action == "next" || action == "previous") {
+                // Only resist when there is no song in that direction.
+                val shift = state.offset.value * if (neighbour != null) 1f else 0.15f
+                if (state.axis == SwipeAxis.HORIZONTAL) translationX = shift else translationY = shift
+            }
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        page(playerState.currentSong)
+        neighbour?.let { song ->
+            Box(
+                Modifier.matchParentSize().graphicsLayer {
+                    val shift = -sign(state.offset.value) * state.extent
+                    if (state.axis == SwipeAxis.HORIZONTAL) translationX = shift else translationY = shift
+                },
+                contentAlignment = Alignment.Center
+            ) { page(song) }
+        }
+    }
+}
+
+/** Shows the name of an action that has nothing else to preview. */
+@Composable
+fun BoxScope.SwipeLabel(state: PlayerSwipeState, labels: Map<String, String>) {
+    val label by remember(state) { derivedStateOf { labels[state.action] } }
+    label?.let {
+        Text(
+            it,
             color = OnPlayerPrimary,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
@@ -203,66 +246,5 @@ fun BoxScope.SwipePreview(state: PlayerSwipeState, playerState: PlayerState, lab
                 .background(NearBlack.copy(alpha = 0.85f))
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         )
-    }
-}
-
-@Composable
-private fun QueuePeek(state: PlayerSwipeState, playerState: PlayerState) {
-    val upcoming = playerState.queue.drop(playerState.currentIndex + 1).take(8)
-    Column(
-        Modifier
-            .fillMaxSize()
-            // Slides in from the edge opposite the swipe, so an upward swipe pulls it up.
-            .graphicsLayer {
-                val value = state.offset.value
-                val shift = value + if (value < 0) state.extent else -state.extent
-                if (state.axis == SwipeAxis.HORIZONTAL) translationX = shift else translationY = shift
-            }
-            .clip(RoundedCornerShape(24.dp))
-            .background(NearBlack)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text("Up next", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        if (upcoming.isEmpty()) Text("Nothing else in the queue", color = TextSecondary)
-        upcoming.forEach { SongRow(it) }
-    }
-}
-
-@Composable
-private fun BoxScope.SongPeek(state: PlayerSwipeState, song: Song, action: String) {
-    Column(
-        Modifier
-            .align(Alignment.TopCenter)
-            .padding(top = 72.dp, start = 24.dp, end = 24.dp)
-            .graphicsLayer {
-                val value = state.offset.value
-                val shift = value - sign(value) * state.extent
-                if (state.axis == SwipeAxis.HORIZONTAL) translationX = shift else translationY = shift
-                alpha = (abs(value) / (state.extent * 0.3f)).coerceIn(0f, 1f)
-            }
-            .clip(RoundedCornerShape(20.dp))
-            .background(NearBlack.copy(alpha = 0.92f))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(if (action == "next") "Next" else "Previous", color = AccentBlue, fontSize = 12.sp)
-        SongRow(song)
-    }
-}
-
-@Composable
-private fun SongRow(song: Song) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        CachedArtworkImage(
-            imageUrl = song.coverArtUrl(200),
-            cacheKey = "swipe-cover-" + (song.coverArt ?: song.id),
-            contentDescription = null,
-            modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(CardDark)
-        )
-        Column(Modifier.weight(1f)) {
-            Text(song.title, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(song.artist ?: "Unknown artist", color = TextSecondary, fontSize = 12.sp, maxLines = 1)
-        }
     }
 }

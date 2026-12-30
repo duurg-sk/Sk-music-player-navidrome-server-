@@ -6,7 +6,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.activity.compose.BackHandler
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -49,6 +49,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -110,6 +111,21 @@ fun FullPlayerSheet(
     val latestRun = rememberUpdatedState<(String) -> Unit>({ run(it) })
     val latestState = rememberUpdatedState(playerState)
 
+    // How much of the queue sheet is on screen, from 0 to 1.
+    val queueShown = remember { Animatable(if (showQueue) 1f else 0f) }
+    val queueComposed by remember {
+        derivedStateOf { showQueue || queueShown.value > 0f || swipe.action == "queue" }
+    }
+    LaunchedEffect(showQueue) { queueShown.animateTo(if (showQueue) 1f else 0f, settleSpring) }
+    fun settleQueue(open: Boolean) {
+        showQueue = open
+        swipeScope.launch { queueShown.animateTo(if (open) 1f else 0f, settleSpring) }
+    }
+    val openQueue = rememberUpdatedState<suspend (Float) -> Unit>({ from ->
+        queueShown.snapTo(from)
+        settleQueue(true)
+    })
+
     BackHandler {
         if (showQueue) showQueue = false else onDismiss()
     }
@@ -119,16 +135,18 @@ fun FullPlayerSheet(
             .fillMaxSize()
             .followClose(swipe)
             .background(NearBlack)
-            .playerGestures(swipe, swipeScope, latestState, !showQueue, latestRun)
+            .playerGestures(swipe, swipeScope, latestState, !showQueue, latestRun, openQueue)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
             if (!ThemeMode.isLight && coverUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                CachedArtworkImage(
-                    imageUrl = coverUrl,
-                    cacheKey = "player-background-" + (song?.coverArt ?: song?.id ?: "empty") + "-500",
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize().blur(60.dp)
-                )
+                Crossfade(targetState = coverUrl, label = "playerBackground") { url ->
+                    CachedArtworkImage(
+                        imageUrl = url,
+                        cacheKey = "player-background-" + url,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().blur(60.dp)
+                    )
+                }
             }
 
             Box(
@@ -137,30 +155,29 @@ fun FullPlayerSheet(
                     .background(PlayerOverlay)
             )
 
-            AnimatedContent(
-                targetState = showQueue,
-                label = "playerQueueSwitch"
-            ) { isQueue ->
-                if (isQueue) {
-                    QueueScreen(
-                        playerState = playerState,
-                        onBack = { showQueue = false },
-                        isOverlay = true
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize().followSwipe(swipe, playerState)) {
-                        NowPlayingContent(
-                            playerState = playerState,
-                            lyricsState = lyricsState,
-                            sleepState = sleepState,
-                            onAction = { latestRun.value(it) },
-                            onDismiss = onDismiss,
-                            onQueueClick = { showQueue = true }
-                        )
-                    }
-                }
+            Box(Modifier.fillMaxSize().followSwipe(swipe, playerState)) {
+                NowPlayingContent(
+                    playerState = playerState,
+                    swipe = swipe,
+                    lyricsState = lyricsState,
+                    sleepState = sleepState,
+                    onAction = { latestRun.value(it) },
+                    onDismiss = onDismiss,
+                    onQueueClick = { showQueue = true }
+                )
             }
-            if (!showQueue) SwipePreview(swipe, playerState, swipeActionLabels)
+            SwipeLabel(swipe, swipeActionLabels)
+            if (queueComposed) {
+                QueueSheet(
+                    playerState = playerState,
+                    shown = queueShown,
+                    visible = {
+                        if (swipe.action == "queue") (kotlin.math.abs(swipe.offset.value) / swipe.extent).coerceIn(0f, 1f)
+                        else queueShown.value
+                    },
+                    onSettle = { settleQueue(it) }
+                )
+            }
     }
 }
 
@@ -168,6 +185,7 @@ fun FullPlayerSheet(
 @Composable
 private fun NowPlayingContent(
     playerState: PlayerState,
+    swipe: PlayerSwipeState,
     lyricsState: MutableState<Boolean>,
     sleepState: MutableState<Boolean>,
     onAction: (String) -> Unit,
@@ -277,11 +295,14 @@ private fun NowPlayingContent(
                     modifier = Modifier.weight(1f)
                 )
             }
-        } else Box(
+        } else SwipePages(swipe, playerState, Modifier.fillMaxSize()) { pageSong ->
+        val current = pageSong?.id == song?.id
+        val pageCover = pageSong?.coverArtUrl(500)
+        Box(
             modifier = Modifier
                 .size(artSize)
                 .graphicsLayer {
-                    rotationY = flipAngle
+                    rotationY = if (current) flipAngle else 0f
                     cameraDistance = 20f * density
                 }
                 .clip(artworkShape)
@@ -295,16 +316,14 @@ private fun NowPlayingContent(
                 .border(1.dp, SkCardBorderStrong, artworkShape),
             contentAlignment = Alignment.Center
         ) {
-            if (!showLyricsFace) {
-                Crossfade(targetState = coverUrl, label = "albumArt") { url ->
-                    CachedArtworkImage(
-                        imageUrl = url,
-                        cacheKey = "player-cover-" + (song?.coverArt ?: song?.id ?: "empty") + "-500",
-                        contentDescription = song?.title,
-                        modifier = Modifier.fillMaxSize().clip(artworkShape).background(CardDark)
-                    )
-                }
-                if (playerState.isBuffering || playerState.isLoadingYoutube || playerState.isRetryingPlayback) {
+            if (!current || !showLyricsFace) {
+                CachedArtworkImage(
+                    imageUrl = pageCover,
+                    cacheKey = "player-cover-" + (pageSong?.coverArt ?: pageSong?.id ?: "empty") + "-500",
+                    contentDescription = pageSong?.title,
+                    modifier = Modifier.fillMaxSize().clip(artworkShape).background(CardDark)
+                )
+                if (current && (playerState.isBuffering || playerState.isLoadingYoutube || playerState.isRetryingPlayback)) {
                     Surface(
                         color = NearBlack.copy(alpha = 0.72f),
                         shape = RoundedCornerShape(18.dp)
@@ -360,51 +379,47 @@ private fun NowPlayingContent(
             }
         }
         }
+        }
 
     }
     val controlsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
     Column(modifier = panelModifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(modifier = Modifier.height(12.dp))
 
-        AnimatedContent(
-            targetState = song?.title ?: "",
-            label = "title"
-        ) { title ->
-            Text(
-                text = title,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = OnPlayerPrimary,
-                textAlign = TextAlign.Center,
-                maxLines = 2
-            )
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        AnimatedContent(
-            targetState = song?.artist ?: "",
-            label = "artist"
-        ) { artist ->
-            Text(
-                text = artist.ifBlank { "Unknown Artist" },
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = OnPlayerSecondary,
-                textAlign = TextAlign.Center,
-                maxLines = 1
-            )
-        }
-
-        if (UiPrefs.showAlbum == "on" && !song?.album.isNullOrBlank()) {
-            Text(
-                text = song?.album ?: "",
-                fontSize = 12.sp,
-                color = OnPlayerTertiary,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+        SwipePages(swipe, playerState, Modifier.fillMaxWidth()) { pageSong ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Fixed line counts keep the controls still while songs with longer names pass.
+                Text(
+                    text = pageSong?.title.orEmpty(),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = OnPlayerPrimary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = pageSong?.artist?.ifBlank { null } ?: "Unknown Artist",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = OnPlayerSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (UiPrefs.showAlbum == "on") {
+                    Text(
+                        text = pageSong?.album.orEmpty(),
+                        fontSize = 12.sp,
+                        color = OnPlayerTertiary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
