@@ -1,5 +1,13 @@
 package fr.flal.navipk.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import fr.flal.navipk.ui.components.MOTION_MS
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import fr.flal.navipk.data.UiPrefs
@@ -59,6 +67,29 @@ private val actions = listOf(
 
 private val onOff = listOf("on" to "On", "off" to "Off")
 
+private val tabChoices = listOf(
+    "library" to "Home", "search" to "Search", "favorites" to "Favorites", "playlists" to "Playlists",
+    "downloads" to "Downloads", "albums" to "Albums", "artists" to "Artists", "songs" to "Songs"
+)
+
+/** Puts [route] at [position]; a tab already in the bar trades places instead of appearing twice. */
+private fun placeTab(tabs: List<String>, position: Int, route: String): List<String> {
+    val result = tabs.toMutableList()
+    val other = result.indexOf(route)
+    if (other >= 0) result[other] = result[position]
+    result[position] = route
+    return result
+}
+
+/** Grows with unused tabs or shrinks from the end, always keeping Home. */
+private fun resizeTabs(tabs: List<String>, count: Int): List<String> {
+    if (count >= tabs.size) {
+        return tabs + tabChoices.map { it.first }.filterNot { it in tabs }.take(count - tabs.size)
+    }
+    val kept = tabs.take(count)
+    return if ("library" in kept) kept else kept.dropLast(1) + "library"
+}
+
 @Composable
 private fun Choice(title: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
     SettingsGroup {
@@ -107,17 +138,25 @@ fun SettingsScreen(
     var page by rememberSaveable { mutableStateOf("") }
     BackHandler(enabled = page.isNotEmpty()) { page = "" }
 
-    key(page) {
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            val forward = targetState.isNotEmpty()
+            (slideInHorizontally(tween(MOTION_MS)) { if (forward) it else -it / 4 } + fadeIn(tween(MOTION_MS)))
+                .togetherWith(slideOutHorizontally(tween(MOTION_MS)) { if (forward) -it / 4 else it } + fadeOut(tween(MOTION_MS)))
+        },
+        label = "settingsPage"
+    ) { shown ->
     Column(
         modifier = Modifier.fillMaxSize().background(NearBlack)
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (page.isNotEmpty()) {
+        if (shown.isNotEmpty()) {
             TextButton(onClick = { page = "" }) { Text("\u2039 All settings", color = AccentBlue) }
-            Text(pages.first { it.first == page }.second, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(pages.first { it.first == shown }.second, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
-        when (page) {
+        when (shown) {
             "" -> SettingsGroup {
                 pages.forEach { (id, title, subtitle) -> LinkRow(title, subtitle) { page = id } }
             }
@@ -133,15 +172,21 @@ fun SettingsScreen(
                 Choice("Text size", listOf("0.9" to "Small", "1.0" to "Normal", "1.15" to "Large"), UiPrefs.textScale) { UiPrefs.textScale = it }
             }
             "nav" -> {
-                val chosen = UiPrefs.tabs.split(",")
-                Text("Home stays first. Tap to add or remove, up to 5 tabs. New tabs go to the end.", color = TextSecondary, fontSize = 12.sp)
-                SettingsGroup {
-                    listOf("search", "favorites", "playlists", "downloads", "albums", "artists", "songs").forEach { route ->
-                        val at = chosen.indexOf(route)
-                        LinkRow(route.replaceFirstChar(Char::uppercase), if (at < 0) "Hidden" else "Position ${at + 1}") {
-                            if (at >= 0) UiPrefs.tabs = (chosen - route).joinToString(",")
-                            else if (chosen.size < 5) UiPrefs.tabs = (chosen + route).joinToString(",")
-                        }
+                val chosen = UiPrefs.tabs.split(",").filter { route -> tabChoices.any { it.first == route } }
+                Text(
+                    "Pick how many tabs you want, then what goes in each position, left to right. " +
+                        "Picking a tab that is already in use swaps the two. To move Home, pick it in another position.",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                Choice("Number of tabs", listOf("2", "3", "4", "5").map { it to it }, chosen.size.toString()) {
+                    UiPrefs.tabs = resizeTabs(chosen, it.toInt()).joinToString(",")
+                }
+                chosen.forEachIndexed { position, current ->
+                    // Home cannot be dropped, so its position can only swap with another tab in the bar.
+                    val options = if (current == "library") tabChoices.filter { it.first in chosen } else tabChoices
+                    Choice("Position ${position + 1}", options, current) {
+                        UiPrefs.tabs = placeTab(chosen, position, it).joinToString(",")
                     }
                 }
                 Choice("Tab labels", onOff, UiPrefs.tabLabels) { UiPrefs.tabLabels = it }

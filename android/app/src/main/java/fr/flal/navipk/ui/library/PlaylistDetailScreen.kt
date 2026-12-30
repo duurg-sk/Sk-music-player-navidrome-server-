@@ -1,5 +1,6 @@
 package fr.flal.navipk.ui.library
 
+import fr.flal.navipk.ui.components.appear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -89,7 +90,7 @@ fun PlaylistDetailScreen(
                 LazyColumn(
                     contentPadding = PaddingValues(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().appear()
                 ) {
                     item {
                         Button(

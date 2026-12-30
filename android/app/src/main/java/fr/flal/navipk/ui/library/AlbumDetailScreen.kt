@@ -1,5 +1,6 @@
 package fr.flal.navipk.ui.library
 
+import fr.flal.navipk.ui.components.appear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,7 +88,7 @@ fun AlbumDetailScreen(
             album?.let { alb ->
                 val songs = alb.song ?: emptyList()
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().appear()
                 ) {
                     item {
                         Box(

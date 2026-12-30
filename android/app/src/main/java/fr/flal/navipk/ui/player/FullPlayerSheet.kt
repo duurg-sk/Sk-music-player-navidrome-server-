@@ -2,14 +2,11 @@ package fr.flal.navipk.ui.player
 
 import fr.flal.navipk.data.UiPrefs
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import android.os.Build
 import android.widget.Toast
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -52,6 +49,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -76,12 +74,65 @@ import kotlinx.coroutines.launch
 @Composable
 fun FullPlayerSheet(
     playerState: PlayerState,
+    sheet: PlayerSheetState,
     onDismiss: () -> Unit
 ) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
 
     val song = playerState.currentSong
     val coverUrl = song?.coverArtUrl(500)
+
+    val swipe = remember { PlayerSwipeState() }
+    val swipeScope = rememberCoroutineScope()
+    val lyricsState = remember { mutableStateOf(false) }
+    val sleepState = remember { mutableStateOf(false) }
+    val appContext = LocalContext.current
+    val audio = remember { appContext.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+    fun volume(direction: Int) = audio.adjustStreamVolume(
+        android.media.AudioManager.STREAM_MUSIC, direction, android.media.AudioManager.FLAG_SHOW_UI
+    )
+    fun run(action: String) {
+        when (action) {
+            "lyrics" -> lyricsState.value = true
+            "queue" -> showQueue = true
+            "close" -> onDismiss()
+            "play_pause" -> PlayerManager.togglePlayPause()
+            "next" -> PlayerManager.next()
+            "previous" -> PlayerManager.previous()
+            "forward" -> PlayerManager.seekTo(
+                (PlayerManager.getCurrentPosition() + 10_000).coerceAtMost(PlayerManager.getDuration().coerceAtLeast(0L))
+            )
+            "rewind" -> PlayerManager.seekTo((PlayerManager.getCurrentPosition() - 10_000).coerceAtLeast(0L))
+            "volume_up" -> volume(android.media.AudioManager.ADJUST_RAISE)
+            "volume_down" -> volume(android.media.AudioManager.ADJUST_LOWER)
+            "sleep" -> sleepState.value = true
+        }
+    }
+    // Rebuilt each composition so the gesture detectors always see the latest values.
+    val latestRun = rememberUpdatedState<(String) -> Unit>({ run(it) })
+    val latestState = rememberUpdatedState(playerState)
+
+    // A closing swipe pulls the whole player back towards the song bar.
+    LaunchedEffect(swipe, sheet) {
+        snapshotFlow {
+            if (swipe.action == "close") (kotlin.math.abs(swipe.offset.value) / sheet.travel).coerceIn(0f, 1f) else 0f
+        }.collect { if (sheet.isOpen) sheet.pulledBack = it }
+    }
+
+    // How much of the queue sheet is on screen, from 0 to 1.
+    val queueShown = remember { Animatable(if (showQueue) 1f else 0f) }
+    val queueComposed by remember {
+        derivedStateOf { showQueue || queueShown.value > 0f || swipe.action == "queue" }
+    }
+    LaunchedEffect(showQueue) { queueShown.animateTo(if (showQueue) 1f else 0f, settleSpring) }
+    fun settleQueue(open: Boolean) {
+        showQueue = open
+        swipeScope.launch { queueShown.animateTo(if (open) 1f else 0f, settleSpring) }
+    }
+    val openQueue = rememberUpdatedState<suspend (Float) -> Unit>({ from ->
+        queueShown.snapTo(from)
+        settleQueue(true)
+    })
 
     BackHandler {
         if (showQueue) showQueue = false else onDismiss()
@@ -91,16 +142,18 @@ fun FullPlayerSheet(
         modifier = Modifier
             .fillMaxSize()
             .background(NearBlack)
-            .pointerInput(Unit) { detectTapGestures { } }
+            .playerGestures(swipe, swipeScope, latestState, !showQueue, latestRun, openQueue)
             .windowInsetsPadding(WindowInsets.safeDrawing)
     ) {
             if (!ThemeMode.isLight && coverUrl != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                CachedArtworkImage(
-                    imageUrl = coverUrl,
-                    cacheKey = "player-background-" + (song?.coverArt ?: song?.id ?: "empty") + "-500",
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize().blur(60.dp)
-                )
+                Crossfade(targetState = coverUrl, label = "playerBackground") { url ->
+                    CachedArtworkImage(
+                        imageUrl = url,
+                        cacheKey = "player-background-" + url,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().blur(60.dp)
+                    )
+                }
             }
 
             Box(
@@ -109,23 +162,28 @@ fun FullPlayerSheet(
                     .background(PlayerOverlay)
             )
 
-            AnimatedContent(
-                targetState = showQueue,
-                label = "playerQueueSwitch"
-            ) { isQueue ->
-                if (isQueue) {
-                    QueueScreen(
-                        playerState = playerState,
-                        onBack = { showQueue = false },
-                        isOverlay = true
-                    )
-                } else {
-                    NowPlayingContent(
-                        playerState = playerState,
-                        onDismiss = onDismiss,
-                        onQueueClick = { showQueue = true }
-                    )
-                }
+            Box(Modifier.fillMaxSize().followSwipe(swipe, playerState)) {
+                NowPlayingContent(
+                    playerState = playerState,
+                    swipe = swipe,
+                    lyricsState = lyricsState,
+                    sleepState = sleepState,
+                    onAction = { latestRun.value(it) },
+                    onDismiss = onDismiss,
+                    onQueueClick = { showQueue = true }
+                )
+            }
+            SwipeLabel(swipe, swipeActionLabels)
+            if (queueComposed) {
+                QueueSheet(
+                    playerState = playerState,
+                    shown = queueShown,
+                    visible = {
+                        if (swipe.action == "queue") (kotlin.math.abs(swipe.offset.value) / swipe.extent).coerceIn(0f, 1f)
+                        else queueShown.value
+                    },
+                    onSettle = { settleQueue(it) }
+                )
             }
     }
 }
@@ -134,6 +192,10 @@ fun FullPlayerSheet(
 @Composable
 private fun NowPlayingContent(
     playerState: PlayerState,
+    swipe: PlayerSwipeState,
+    lyricsState: MutableState<Boolean>,
+    sleepState: MutableState<Boolean>,
+    onAction: (String) -> Unit,
     onDismiss: () -> Unit,
     onQueueClick: () -> Unit
 ) {
@@ -176,9 +238,9 @@ private fun NowPlayingContent(
     }
     val scope = rememberCoroutineScope()
     var showMoreOptions by remember { mutableStateOf(false) }
-    var showSleepTimer by remember { mutableStateOf(false) }
+    var showSleepTimer by sleepState
     var showHistory by remember { mutableStateOf(false) }
-    var showLyrics by remember { mutableStateOf(false) }
+    var showLyrics by lyricsState
     var customSleepMinutes by rememberSaveable { mutableStateOf("90") }
     var sleepAfterTracks by rememberSaveable { mutableStateOf("5") }
     val sleepTimer by fr.flal.navipk.player.PhaseTwoManager.sleepTimer.collectAsState()
@@ -192,30 +254,6 @@ private fun NowPlayingContent(
     }
 
     val coverUrl = song?.coverArtUrl(500)
-
-    val audio = remember { appContext.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
-    fun volume(direction: Int) = audio.adjustStreamVolume(
-        android.media.AudioManager.STREAM_MUSIC, direction, android.media.AudioManager.FLAG_SHOW_UI
-    )
-    fun run(action: String) {
-        when (action) {
-            "lyrics" -> showLyrics = true
-            "queue" -> onQueueClick()
-            "close" -> onDismiss()
-            "play_pause" -> PlayerManager.togglePlayPause()
-            "next" -> PlayerManager.next()
-            "previous" -> PlayerManager.previous()
-            "forward" -> PlayerManager.seekTo(
-                (PlayerManager.getCurrentPosition() + 10_000).coerceAtMost(PlayerManager.getDuration().coerceAtLeast(0L))
-            )
-            "rewind" -> PlayerManager.seekTo((PlayerManager.getCurrentPosition() - 10_000).coerceAtLeast(0L))
-            "volume_up" -> volume(android.media.AudioManager.ADJUST_RAISE)
-            "volume_down" -> volume(android.media.AudioManager.ADJUST_LOWER)
-            "sleep" -> showSleepTimer = true
-        }
-    }
-    // Rebuilt each composition so the gesture detector always calls the latest callbacks.
-    val latestRun by rememberUpdatedState<(String) -> Unit>({ run(it) })
 
     val artworkPanel: @Composable (Modifier) -> Unit = { panelModifier ->
         BoxWithConstraints(
@@ -264,51 +302,35 @@ private fun NowPlayingContent(
                     modifier = Modifier.weight(1f)
                 )
             }
-        } else Box(
+        } else SwipePages(swipe, playerState, Modifier.fillMaxSize()) { pageSong ->
+        val current = pageSong?.id == song?.id
+        val pageCover = pageSong?.coverArtUrl(500)
+        Box(
             modifier = Modifier
                 .size(artSize)
                 .graphicsLayer {
-                    rotationY = flipAngle
+                    rotationY = if (current) flipAngle else 0f
                     cameraDistance = 20f * density
                 }
                 .clip(artworkShape)
                 .combinedClickable(
                     onClickLabel = "Artwork action",
-                    onClick = { latestRun(UiPrefs.tap) },
-                    onDoubleClick = if (UiPrefs.doubleTap == "none") null else ({ latestRun(UiPrefs.doubleTap) }),
-                    onLongClick = if (UiPrefs.longPress == "none") null else ({ latestRun(UiPrefs.longPress) })
+                    onClick = { onAction(UiPrefs.tap) },
+                    onDoubleClick = if (UiPrefs.doubleTap == "none") null else ({ onAction(UiPrefs.doubleTap) }),
+                    onLongClick = if (UiPrefs.longPress == "none") null else ({ onAction(UiPrefs.longPress) })
                 )
-                .pointerInput(Unit) {
-                    var x = 0f
-                    var y = 0f
-                    detectDragGestures(
-                        onDragStart = { x = 0f; y = 0f },
-                        onDragEnd = {
-                            val min = 56.dp.toPx()
-                            if (maxOf(kotlin.math.abs(x), kotlin.math.abs(y)) >= min) latestRun(
-                                if (kotlin.math.abs(x) > kotlin.math.abs(y)) {
-                                    if (x < 0) UiPrefs.swipeLeft else UiPrefs.swipeRight
-                                } else {
-                                    if (y < 0) UiPrefs.swipeUp else UiPrefs.swipeDown
-                                }
-                            )
-                        }
-                    ) { change, drag -> change.consume(); x += drag.x; y += drag.y }
-                }
                 .background(CardDark)
                 .border(1.dp, SkCardBorderStrong, artworkShape),
             contentAlignment = Alignment.Center
         ) {
-            if (!showLyricsFace) {
-                Crossfade(targetState = coverUrl, label = "albumArt") { url ->
-                    CachedArtworkImage(
-                        imageUrl = url,
-                        cacheKey = "player-cover-" + (song?.coverArt ?: song?.id ?: "empty") + "-500",
-                        contentDescription = song?.title,
-                        modifier = Modifier.fillMaxSize().clip(artworkShape).background(CardDark)
-                    )
-                }
-                if (playerState.isBuffering || playerState.isLoadingYoutube || playerState.isRetryingPlayback) {
+            if (!current || !showLyricsFace) {
+                CachedArtworkImage(
+                    imageUrl = pageCover,
+                    cacheKey = "player-cover-" + (pageSong?.coverArt ?: pageSong?.id ?: "empty") + "-500",
+                    contentDescription = pageSong?.title,
+                    modifier = Modifier.fillMaxSize().clip(artworkShape).background(CardDark)
+                )
+                if (current && (playerState.isBuffering || playerState.isLoadingYoutube || playerState.isRetryingPlayback)) {
                     Surface(
                         color = NearBlack.copy(alpha = 0.72f),
                         shape = RoundedCornerShape(18.dp)
@@ -364,51 +386,47 @@ private fun NowPlayingContent(
             }
         }
         }
+        }
 
     }
     val controlsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
     Column(modifier = panelModifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(modifier = Modifier.height(12.dp))
 
-        AnimatedContent(
-            targetState = song?.title ?: "",
-            label = "title"
-        ) { title ->
-            Text(
-                text = title,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = OnPlayerPrimary,
-                textAlign = TextAlign.Center,
-                maxLines = 2
-            )
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        AnimatedContent(
-            targetState = song?.artist ?: "",
-            label = "artist"
-        ) { artist ->
-            Text(
-                text = artist.ifBlank { "Unknown Artist" },
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = OnPlayerSecondary,
-                textAlign = TextAlign.Center,
-                maxLines = 1
-            )
-        }
-
-        if (UiPrefs.showAlbum == "on" && !song?.album.isNullOrBlank()) {
-            Text(
-                text = song?.album ?: "",
-                fontSize = 12.sp,
-                color = OnPlayerTertiary,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                modifier = Modifier.padding(top = 2.dp)
-            )
+        SwipePages(swipe, playerState, Modifier.fillMaxWidth()) { pageSong ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                // Fixed line counts keep the controls still while songs with longer names pass.
+                Text(
+                    text = pageSong?.title.orEmpty(),
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = OnPlayerPrimary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = pageSong?.artist?.ifBlank { null } ?: "Unknown Artist",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = OnPlayerSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (UiPrefs.showAlbum == "on") {
+                    Text(
+                        text = pageSong?.album.orEmpty(),
+                        fontSize = 12.sp,
+                        color = OnPlayerTertiary,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -983,7 +1001,9 @@ private fun NowPlayingContent(
                     artworkPanel(Modifier.weight(0.44f).fillMaxHeight())
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(0.56f).fillMaxHeight()) {
-                        Box(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        val scroll = rememberScrollState()
+                        val canScroll = scroll.canScrollForward || scroll.canScrollBackward
+                        Box(Modifier.weight(1f).verticalScroll(scroll, enabled = canScroll)) {
                             controlsPanel(Modifier.fillMaxWidth())
                         }
                         actionsPanel(Modifier.fillMaxWidth())
@@ -993,7 +1013,8 @@ private fun NowPlayingContent(
                 Column(Modifier.fillMaxSize()) {
                     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
                         val contentHeight = maxHeight.coerceAtLeast(400.dp)
-                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(contentHeight)) {
+                        val scrollable = maxHeight < contentHeight
+                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState(), enabled = scrollable).height(contentHeight)) {
                             artworkPanel(Modifier.fillMaxWidth().weight(1f))
                             controlsPanel(Modifier.fillMaxWidth())
                         }
@@ -1004,6 +1025,12 @@ private fun NowPlayingContent(
         }
     }
 }
+
+private val swipeActionLabels = mapOf(
+    "lyrics" to "Lyrics", "play_pause" to "Play / pause", "forward" to "Forward 10 s",
+    "rewind" to "Back 10 s", "volume_up" to "Volume up", "volume_down" to "Volume down",
+    "sleep" to "Sleep timer"
+)
 
 private fun formatTime(ms: Long): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0L)

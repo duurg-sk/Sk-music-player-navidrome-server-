@@ -1,5 +1,16 @@
 package fr.flal.navipk
 
+import fr.flal.navipk.ui.components.screenEnter
+import fr.flal.navipk.ui.components.screenExit
+import fr.flal.navipk.ui.components.screenPopEnter
+import fr.flal.navipk.ui.components.screenPopExit
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -54,6 +65,9 @@ import fr.flal.navipk.ui.library.*
 import fr.flal.navipk.ui.login.LoginScreen
 import fr.flal.navipk.ui.player.FullPlayerSheet
 import fr.flal.navipk.ui.player.MiniPlayer
+import fr.flal.navipk.ui.player.PlayerSheetHost
+import fr.flal.navipk.ui.player.opensPlayer
+import fr.flal.navipk.ui.player.rememberPlayerSheetState
 import fr.flal.navipk.ui.search.SearchScreen
 import fr.flal.navipk.ui.settings.SettingsScreen
 import fr.flal.navipk.ui.theme.*
@@ -116,6 +130,7 @@ private fun startSmartFeatures(context: Context, preferences: PreferencesManager
     CacheManager.resumePendingDownloads()
     SmartWork.schedule(context, preferences)
     SmartWork.indexLyrics(context, userRequested = false)
+    SmartWork.scheduleLyricsIndex(context)
 }
 
 private data class NavTab(
@@ -150,7 +165,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
     val startDestination = if (preferencesManager.isLoggedIn()) "library" else "login"
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    var showFullPlayer by rememberSaveable { mutableStateOf(false) }
+    val playerSheet = rememberPlayerSheetState()
 
     val updateState by UpdateManager.state.collectAsState()
     val context = LocalContext.current
@@ -271,11 +286,17 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                             .background(Color.Transparent)
                             .navigationBarsPadding()
                     ) {
-                        if (playerState.currentSong != null) {
-                            MiniPlayer(
-                                playerState = playerState,
-                                onExpand = { showFullPlayer = true }
-                            )
+                        AnimatedVisibility(
+                            visible = playerState.currentSong != null,
+                            enter = slideInVertically { it } + expandVertically() + fadeIn(),
+                            exit = slideOutVertically { it } + shrinkVertically() + fadeOut()
+                        ) {
+                            Box(Modifier.opensPlayer(playerSheet)) {
+                                MiniPlayer(
+                                    playerState = playerState,
+                                    onExpand = { playerSheet.open() }
+                                )
+                            }
                         }
                         if (!useRail) NavigationBar(
                             modifier = Modifier
@@ -321,6 +342,10 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
+                enterTransition = { screenEnter(initialState.destination.route, targetState.destination.route) },
+                exitTransition = { screenExit(targetState.destination.route) },
+                popEnterTransition = { screenPopEnter(initialState.destination.route) },
+                popExitTransition = { screenPopExit(initialState.destination.route) },
                 modifier = Modifier
                     .fillMaxSize()
                     .background(NearBlack)
@@ -382,7 +407,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -394,7 +419,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onNavigateToYears = { openLibrarySection("years") },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -415,7 +440,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onNavigateToAlbums = { openLibrarySection("albums") },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -430,7 +455,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onBack = { navController.popBackStack() },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -479,7 +504,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onBack = { navController.popBackStack() },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -494,7 +519,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -509,7 +534,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -518,7 +543,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                     DownloadsScreen(
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -541,10 +566,11 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             }
         }
         }
-        if (showFullPlayer) {
+        PlayerSheetHost(playerSheet) {
             FullPlayerSheet(
                 playerState = playerState,
-                onDismiss = { showFullPlayer = false }
+                sheet = playerSheet,
+                onDismiss = { playerSheet.close() }
             )
         }
         }

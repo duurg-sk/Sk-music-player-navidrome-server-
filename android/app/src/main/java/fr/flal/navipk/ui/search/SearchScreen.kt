@@ -1,5 +1,6 @@
 package fr.flal.navipk.ui.search
 
+import fr.flal.navipk.ui.components.appear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -316,6 +317,7 @@ fun SearchScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
+                            .appear()
                             .clip(RoundedCornerShape(22.dp))
                             .background(CardDark)
                             .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))
@@ -357,6 +359,7 @@ fun SearchScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
+                            .appear()
                             .clip(RoundedCornerShape(22.dp))
                             .background(CardDark)
                             .border(1.dp, SkCardBorder, RoundedCornerShape(22.dp))

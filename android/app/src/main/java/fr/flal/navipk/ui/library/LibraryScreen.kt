@@ -1,5 +1,7 @@
 package fr.flal.navipk.ui.library
 
+import fr.flal.navipk.ui.components.appear
+import fr.flal.navipk.data.UiPrefs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -209,7 +211,7 @@ fun LibraryScreen(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().appear()
                 ) {
                     topSongs.firstOrNull()?.let { featured ->
                         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -369,10 +371,11 @@ fun LibraryScreen(
                                 )
                             }
 
-                            QuickNavPill("Browse Artists", Icons.Default.People, AccentBlue, onArtistsClick)
-                            QuickNavPill("All Songs", Icons.Default.MusicNote, AccentIndigo, onSongsClick)
-                            QuickNavPill("Albums", Icons.Default.DiscFull, AccentPurpleLight, onAlbumsClick)
-                            QuickNavPill("Years", Icons.Default.CalendarMonth, AccentAmber, onYearsClick)
+                            // Songs, artists, albums and years are reached through the Songs tab. Keep
+                            // one way in for anyone whose bottom bar has none of them.
+                            if (UiPrefs.tabs.split(",").none { it in listOf("songs", "albums", "artists") }) {
+                                QuickNavPill("All Songs", Icons.Default.MusicNote, AccentIndigo, onSongsClick)
+                            }
                         }
                     }
 
