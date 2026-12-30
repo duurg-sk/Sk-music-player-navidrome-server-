@@ -1,5 +1,16 @@
 package fr.flal.navipk
 
+import fr.flal.navipk.ui.components.screenEnter
+import fr.flal.navipk.ui.components.screenExit
+import fr.flal.navipk.ui.components.screenPopEnter
+import fr.flal.navipk.ui.components.screenPopExit
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
@@ -317,7 +328,11 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                             .background(Color.Transparent)
                             .navigationBarsPadding()
                     ) {
-                        if (playerState.currentSong != null) {
+                        AnimatedVisibility(
+                            visible = playerState.currentSong != null,
+                            enter = slideInVertically { it } + expandVertically() + fadeIn(),
+                            exit = slideOutVertically { it } + shrinkVertically() + fadeOut()
+                        ) {
                             Box(miniPlayerDrag) {
                                 MiniPlayer(
                                     playerState = playerState,
@@ -369,6 +384,10 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
+                enterTransition = { screenEnter(initialState.destination.route, targetState.destination.route) },
+                exitTransition = { screenExit(targetState.destination.route) },
+                popEnterTransition = { screenPopEnter(initialState.destination.route) },
+                popExitTransition = { screenPopExit(initialState.destination.route) },
                 modifier = Modifier
                     .fillMaxSize()
                     .background(NearBlack)
@@ -593,7 +612,13 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             Box(Modifier.fillMaxSize().graphicsLayer { translationY = playerHidden.value * size.height }) {
                 FullPlayerSheet(
                     playerState = playerState,
-                    onDismiss = { showFullPlayer = false }
+                    // The back button and arrow slide the player away before removing it.
+                    onDismiss = {
+                        scope.launch {
+                            playerHidden.animateTo(1f, settleSpring)
+                            showFullPlayer = false
+                        }
+                    }
                 )
             }
         }

@@ -1,5 +1,13 @@
 package fr.flal.navipk.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import fr.flal.navipk.ui.components.MOTION_MS
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import fr.flal.navipk.data.UiPrefs
@@ -107,17 +115,25 @@ fun SettingsScreen(
     var page by rememberSaveable { mutableStateOf("") }
     BackHandler(enabled = page.isNotEmpty()) { page = "" }
 
-    key(page) {
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            val forward = targetState.isNotEmpty()
+            (slideInHorizontally(tween(MOTION_MS)) { if (forward) it else -it / 4 } + fadeIn(tween(MOTION_MS)))
+                .togetherWith(slideOutHorizontally(tween(MOTION_MS)) { if (forward) -it / 4 else it } + fadeOut(tween(MOTION_MS)))
+        },
+        label = "settingsPage"
+    ) { shown ->
     Column(
         modifier = Modifier.fillMaxSize().background(NearBlack)
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        if (page.isNotEmpty()) {
+        if (shown.isNotEmpty()) {
             TextButton(onClick = { page = "" }) { Text("\u2039 All settings", color = AccentBlue) }
-            Text(pages.first { it.first == page }.second, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(pages.first { it.first == shown }.second, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
-        when (page) {
+        when (shown) {
             "" -> SettingsGroup {
                 pages.forEach { (id, title, subtitle) -> LinkRow(title, subtitle) { page = id } }
             }

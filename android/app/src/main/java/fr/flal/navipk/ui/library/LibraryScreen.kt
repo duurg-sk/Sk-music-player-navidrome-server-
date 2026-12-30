@@ -1,5 +1,6 @@
 package fr.flal.navipk.ui.library
 
+import fr.flal.navipk.ui.components.appear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -209,7 +210,7 @@ fun LibraryScreen(
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().appear()
                 ) {
                     topSongs.firstOrNull()?.let { featured ->
                         item(span = { GridItemSpan(maxLineSpan) }) {
