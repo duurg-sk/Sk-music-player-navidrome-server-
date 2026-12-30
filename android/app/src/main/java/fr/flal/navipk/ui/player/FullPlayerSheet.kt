@@ -74,6 +74,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun FullPlayerSheet(
     playerState: PlayerState,
+    sheet: PlayerSheetState,
     onDismiss: () -> Unit
 ) {
     var showQueue by rememberSaveable { mutableStateOf(false) }
@@ -111,6 +112,13 @@ fun FullPlayerSheet(
     val latestRun = rememberUpdatedState<(String) -> Unit>({ run(it) })
     val latestState = rememberUpdatedState(playerState)
 
+    // A closing swipe pulls the whole player back towards the song bar.
+    LaunchedEffect(swipe, sheet) {
+        snapshotFlow {
+            if (swipe.action == "close") (kotlin.math.abs(swipe.offset.value) / sheet.travel).coerceIn(0f, 1f) else 0f
+        }.collect { if (sheet.isOpen) sheet.pulledBack = it }
+    }
+
     // How much of the queue sheet is on screen, from 0 to 1.
     val queueShown = remember { Animatable(if (showQueue) 1f else 0f) }
     val queueComposed by remember {
@@ -133,7 +141,6 @@ fun FullPlayerSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .followClose(swipe)
             .background(NearBlack)
             .playerGestures(swipe, swipeScope, latestState, !showQueue, latestRun, openQueue)
             .windowInsetsPadding(WindowInsets.safeDrawing)

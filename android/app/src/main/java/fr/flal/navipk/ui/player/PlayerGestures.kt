@@ -167,14 +167,6 @@ fun Modifier.playerGestures(
         }
     }
 
-/** Moves the whole player, revealing the app behind it. */
-fun Modifier.followClose(state: PlayerSwipeState): Modifier = graphicsLayer {
-    if (state.action == "close") {
-        if (state.axis == SwipeAxis.HORIZONTAL) translationX = state.offset.value
-        else translationY = state.offset.value
-    }
-}
-
 /** Nudges the screen for actions that have no animation of their own. */
 fun Modifier.followSwipe(state: PlayerSwipeState, playerState: PlayerState): Modifier = graphicsLayer {
     val action = state.action

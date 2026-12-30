@@ -11,12 +11,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import fr.flal.navipk.ui.player.settleSpring
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -71,6 +65,9 @@ import fr.flal.navipk.ui.library.*
 import fr.flal.navipk.ui.login.LoginScreen
 import fr.flal.navipk.ui.player.FullPlayerSheet
 import fr.flal.navipk.ui.player.MiniPlayer
+import fr.flal.navipk.ui.player.PlayerSheetHost
+import fr.flal.navipk.ui.player.opensPlayer
+import fr.flal.navipk.ui.player.rememberPlayerSheetState
 import fr.flal.navipk.ui.search.SearchScreen
 import fr.flal.navipk.ui.settings.SettingsScreen
 import fr.flal.navipk.ui.theme.*
@@ -168,51 +165,11 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
     val startDestination = if (preferencesManager.isLoggedIn()) "library" else "login"
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    var showFullPlayer by rememberSaveable { mutableStateOf(false) }
+    val playerSheet = rememberPlayerSheetState()
 
     val updateState by UpdateManager.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
-    // How far the player sits below the screen: 0 is open, 1 is hidden.
-    val playerHidden = remember { Animatable(if (showFullPlayer) 0f else 1f) }
-    var draggingPlayer by remember { mutableStateOf(false) }
-    val windowHeight by rememberUpdatedState(LocalContext.current.resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f))
-    LaunchedEffect(showFullPlayer, draggingPlayer) {
-        if (draggingPlayer) return@LaunchedEffect
-        if (showFullPlayer) playerHidden.animateTo(0f, settleSpring) else playerHidden.snapTo(1f)
-    }
-    val miniPlayerDrag = Modifier.pointerInput(Unit) {
-        val velocity = VelocityTracker()
-        var travelled = 0f
-        fun finish(open: Boolean) {
-            scope.launch {
-                if (!open) {
-                    playerHidden.animateTo(1f, settleSpring)
-                    showFullPlayer = false
-                }
-                draggingPlayer = false
-            }
-        }
-        detectVerticalDragGestures(
-            onDragStart = {
-                velocity.resetTracking()
-                travelled = 0f
-                draggingPlayer = true
-                showFullPlayer = true
-            },
-            onDragCancel = { finish(false) },
-            onDragEnd = {
-                val speed = velocity.calculateVelocity().y
-                finish(speed < -800.dp.toPx() || (-travelled > windowHeight * 0.22f && speed < 800.dp.toPx()))
-            }
-        ) { change, amount ->
-            change.consume()
-            velocity.addPosition(change.uptimeMillis, change.position)
-            travelled += amount
-            scope.launch { playerHidden.snapTo((1f + travelled / windowHeight).coerceIn(0f, 1f)) }
-        }
-    }
 
     NaviPKTheme {
         val release = updateState.release
@@ -334,10 +291,10 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                             enter = slideInVertically { it } + expandVertically() + fadeIn(),
                             exit = slideOutVertically { it } + shrinkVertically() + fadeOut()
                         ) {
-                            Box(miniPlayerDrag) {
+                            Box(Modifier.opensPlayer(playerSheet)) {
                                 MiniPlayer(
                                     playerState = playerState,
-                                    onExpand = { showFullPlayer = true }
+                                    onExpand = { playerSheet.open() }
                                 )
                             }
                         }
@@ -450,7 +407,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -462,7 +419,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onNavigateToYears = { openLibrarySection("years") },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -483,7 +440,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onNavigateToAlbums = { openLibrarySection("albums") },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -498,7 +455,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onBack = { navController.popBackStack() },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -547,7 +504,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         onBack = { navController.popBackStack() },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -562,7 +519,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -577,7 +534,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         },
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -586,7 +543,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                     DownloadsScreen(
                         onPlaySong = { song, queue ->
                             PlayerManager.playSong(song, queue)
-                            showFullPlayer = true
+                            playerSheet.open()
                         }
                     )
                 }
@@ -609,19 +566,12 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             }
         }
         }
-        if (showFullPlayer) {
-            Box(Modifier.fillMaxSize().graphicsLayer { translationY = playerHidden.value * size.height }) {
-                FullPlayerSheet(
-                    playerState = playerState,
-                    // The back button and arrow slide the player away before removing it.
-                    onDismiss = {
-                        scope.launch {
-                            playerHidden.animateTo(1f, settleSpring)
-                            showFullPlayer = false
-                        }
-                    }
-                )
-            }
+        PlayerSheetHost(playerSheet) {
+            FullPlayerSheet(
+                playerState = playerState,
+                sheet = playerSheet,
+                onDismiss = { playerSheet.close() }
+            )
         }
         }
     }
