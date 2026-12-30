@@ -11,6 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QueueMusic
@@ -43,6 +46,7 @@ import fr.flal.navipk.data.SmartWork
 import fr.flal.navipk.player.StreamCache
 import fr.flal.navipk.data.PreferencesManager
 import fr.flal.navipk.data.UpdateManager
+import fr.flal.navipk.data.UiPrefs
 import fr.flal.navipk.data.YouTubeLibraryManager
 import fr.flal.navipk.player.PlayerManager
 import fr.flal.navipk.ui.components.SkTopBar
@@ -63,7 +67,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         preferencesManager = PreferencesManager(this)
         ThemeMode.set(preferencesManager.getThemeMode())
-        AccentPalette.apply("violet")
+        UiPrefs.init(this)
+        AccentPalette.apply(UiPrefs.accent)
         Artwork.install(this, preferencesManager.getArtworkCacheMb())
         CacheManager.init(this)
         StreamCache.init(this, preferencesManager)
@@ -119,11 +124,15 @@ private data class NavTab(
     val icon: ImageVector
 )
 
-private val navTabs = listOf(
+private val allTabs = listOf(
     NavTab("library", "Home", Icons.Default.Home),
     NavTab("search", "Search", Icons.Default.Search),
     NavTab("favorites", "Favorites", Icons.Default.Favorite),
-    NavTab("playlists", "Playlists", Icons.Default.QueueMusic)
+    NavTab("playlists", "Playlists", Icons.Default.QueueMusic),
+    NavTab("downloads", "Downloads", Icons.Default.Download),
+    NavTab("albums", "Albums", Icons.Default.Album),
+    NavTab("artists", "Artists", Icons.Default.Person),
+    NavTab("songs", "Songs", Icons.Default.MusicNote)
 )
 
 @Composable
@@ -178,6 +187,9 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             else -> null
         }
 
+        val navTabs = UiPrefs.tabs.split(",").mapNotNull { r -> allTabs.find { it.route == r } }
+        val showLabels = UiPrefs.tabLabels == "on"
+
         fun selectMainTab(route: String) {
             if (route == "library") {
                 navController.popBackStack("library", inclusive = false)
@@ -189,7 +201,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
             }
         }
         fun isTabSelected(route: String): Boolean = currentRoute == route ||
-            (route == "library" && currentRoute in listOf(
+            (route == "library" && navTabs.none { it.route == currentRoute } && currentRoute in listOf(
                 "album/{albumId}", "artists", "artist/{artistId}", "songs", "albums", "years"
             )) || (route == "playlists" && currentRoute == "playlist/{playlistId}")
 
@@ -206,7 +218,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                         selected = isTabSelected(tab.route),
                         onClick = { selectMainTab(tab.route) },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 10.sp) },
+                        label = if (showLabels) { { Text(tab.label, fontSize = 10.sp) } } else null,
                         colors = NavigationRailItemDefaults.colors(
                             selectedIconColor = AccentBlue,
                             selectedTextColor = TextPrimary,
@@ -284,14 +296,14 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
                                             modifier = Modifier.size(21.dp)
                                         )
                                     },
-                                    label = {
+                                    label = if (!showLabels) null else { {
                                         Text(
                                             tab.label,
                                             fontSize = 10.sp,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                             maxLines = 1
                                         )
-                                    },
+                                    } },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = AccentBlue,
                                         selectedTextColor = TextPrimary,

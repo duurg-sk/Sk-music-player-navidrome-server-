@@ -1,5 +1,9 @@
 package fr.flal.navipk.ui.player
 
+import fr.flal.navipk.data.UiPrefs
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -126,6 +130,7 @@ fun FullPlayerSheet(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun NowPlayingContent(
     playerState: PlayerState,
@@ -141,7 +146,6 @@ private fun NowPlayingContent(
         else -> 18f
     }
     val artworkStyle = playerPreferences.getPlayerArtworkStyle()
-    val artworkTapAction = playerPreferences.getArtworkTapAction()
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     val ytFavIds by YouTubeLibraryManager.favoriteSongIds.collectAsState()
@@ -189,12 +193,36 @@ private fun NowPlayingContent(
 
     val coverUrl = song?.coverArtUrl(500)
 
+    val audio = remember { appContext.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+    fun volume(direction: Int) = audio.adjustStreamVolume(
+        android.media.AudioManager.STREAM_MUSIC, direction, android.media.AudioManager.FLAG_SHOW_UI
+    )
+    fun run(action: String) {
+        when (action) {
+            "lyrics" -> showLyrics = true
+            "queue" -> onQueueClick()
+            "close" -> onDismiss()
+            "play_pause" -> PlayerManager.togglePlayPause()
+            "next" -> PlayerManager.next()
+            "previous" -> PlayerManager.previous()
+            "forward" -> PlayerManager.seekTo(
+                (PlayerManager.getCurrentPosition() + 10_000).coerceAtMost(PlayerManager.getDuration().coerceAtLeast(0L))
+            )
+            "rewind" -> PlayerManager.seekTo((PlayerManager.getCurrentPosition() - 10_000).coerceAtLeast(0L))
+            "volume_up" -> volume(android.media.AudioManager.ADJUST_RAISE)
+            "volume_down" -> volume(android.media.AudioManager.ADJUST_LOWER)
+            "sleep" -> showSleepTimer = true
+        }
+    }
+    // Rebuilt each composition so the gesture detector always calls the latest callbacks.
+    val latestRun by rememberUpdatedState<(String) -> Unit>({ run(it) })
+
     val artworkPanel: @Composable (Modifier) -> Unit = { panelModifier ->
         BoxWithConstraints(
             modifier = panelModifier,
             contentAlignment = Alignment.Center
         ) {
-        val artSize = minOf(maxWidth * 0.82f, maxHeight * 0.94f)
+        val artSize = minOf(maxWidth * 0.82f, maxHeight * 0.94f) * UiPrefs.artSize.toFloat()
 
         val flipAngle by animateFloatAsState(
             targetValue = if (showLyrics) 180f else 0f,
@@ -244,7 +272,29 @@ private fun NowPlayingContent(
                     cameraDistance = 20f * density
                 }
                 .clip(artworkShape)
-                .clickable(enabled = artworkTapAction == "lyrics") { showLyrics = true }
+                .combinedClickable(
+                    onClickLabel = "Artwork action",
+                    onClick = { latestRun(UiPrefs.tap) },
+                    onDoubleClick = if (UiPrefs.doubleTap == "none") null else ({ latestRun(UiPrefs.doubleTap) }),
+                    onLongClick = if (UiPrefs.longPress == "none") null else ({ latestRun(UiPrefs.longPress) })
+                )
+                .pointerInput(Unit) {
+                    var x = 0f
+                    var y = 0f
+                    detectDragGestures(
+                        onDragStart = { x = 0f; y = 0f },
+                        onDragEnd = {
+                            val min = 56.dp.toPx()
+                            if (maxOf(kotlin.math.abs(x), kotlin.math.abs(y)) >= min) latestRun(
+                                if (kotlin.math.abs(x) > kotlin.math.abs(y)) {
+                                    if (x < 0) UiPrefs.swipeLeft else UiPrefs.swipeRight
+                                } else {
+                                    if (y < 0) UiPrefs.swipeUp else UiPrefs.swipeDown
+                                }
+                            )
+                        }
+                    ) { change, drag -> change.consume(); x += drag.x; y += drag.y }
+                }
                 .background(CardDark)
                 .border(1.dp, SkCardBorderStrong, artworkShape),
             contentAlignment = Alignment.Center
@@ -350,7 +400,7 @@ private fun NowPlayingContent(
             )
         }
 
-        if (!song?.album.isNullOrBlank()) {
+        if (UiPrefs.showAlbum == "on" && !song?.album.isNullOrBlank()) {
             Text(
                 text = song?.album ?: "",
                 fontSize = 12.sp,
@@ -560,7 +610,7 @@ private fun NowPlayingContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             val repeatMode = playerState.repeatMode
-            IconButton(
+            if (UiPrefs.showModes == "on") IconButton(
                 onClick = { PlayerManager.toggleRepeatMode() },
                 modifier = Modifier.size(48.dp)
             ) {
@@ -617,7 +667,7 @@ private fun NowPlayingContent(
                 )
             }
 
-            IconButton(
+            if (UiPrefs.showModes == "on") IconButton(
                 onClick = { PlayerManager.toggleShuffle() },
                 modifier = Modifier.size(48.dp)
             ) {
