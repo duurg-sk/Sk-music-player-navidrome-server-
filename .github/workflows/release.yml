@@ -35,14 +35,15 @@ jobs:
             echo "::error::Add the DEBUG_KEYSTORE_BASE64 secret before releasing."
             exit 1
           fi
-          mkdir -p "$HOME/.android"
-          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/debug.keystore"
+          echo "DEBUG_KEYSTORE_FILE=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
 
       - name: Set version from the tag
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           # Starts above the version code in build.gradle.kts so updates are never downgrades.
-          CODE=$((10 + $(git tag -l 'v*' | wc -l)))
+          BASE=$(grep -o 'versionCode = [0-9]*' android/app/build.gradle.kts | awk '{print $3}')
+          CODE=$((BASE + $(git tag -l 'v*' | wc -l)))
           sed -i "s/versionCode = [0-9]*/versionCode = $CODE/; s/versionName = \".*\"/versionName = \"$VERSION\"/" android/app/build.gradle.kts
 
       - name: Test and build APK

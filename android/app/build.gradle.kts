@@ -31,6 +31,15 @@ android {
     }
 
     signingConfigs {
+        // CI passes the fixed key's path so updates keep the same signature.
+        getByName("debug") {
+            System.getenv("DEBUG_KEYSTORE_FILE")?.let {
+                storeFile = file(it)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         create("release") {
             storeFile = rootProject.file(
                 keystoreProperties.getProperty("storeFile")
