@@ -22,6 +22,7 @@ object SmartWork {
     private const val PERIODIC = "smart-downloads"
     private const val NOW = "smart-downloads-now"
     private const val INDEX = "lyrics-index"
+    private const val INDEX_DAILY = "lyrics-index-daily"
 
     /** Configures everything a background worker needs when no activity is running. */
     fun prepare(context: Context): PreferencesManager? {
@@ -60,25 +61,41 @@ object SmartWork {
         )
     }
 
-    /** Automatic indexing waits for Wi-Fi; a user request runs on any connection. */
+    /**
+     * Indexes lyrics on any connection, since lyrics are only small text. Automatic runs
+     * still wait while the battery is low.
+     */
     fun indexLyrics(context: Context, userRequested: Boolean, continuation: Boolean = false) {
-        val policy = when {
-            continuation -> ExistingWorkPolicy.APPEND_OR_REPLACE
-            userRequested -> ExistingWorkPolicy.REPLACE
-            else -> ExistingWorkPolicy.KEEP
-        }
+        // REPLACE also clears a run queued by an older version that was waiting for Wi-Fi.
+        // Songs indexed already are skipped, so starting again costs little.
+        val policy = if (continuation) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
         WorkManager.getInstance(context).enqueueUniqueWork(
             INDEX, policy,
             OneTimeWorkRequestBuilder<LyricsIndexWorker>()
-                .setConstraints(constraints(wifiOnly = !userRequested))
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .setRequiresBatteryNotLow(!userRequested)
+                        .build()
+                )
                 .setInputData(androidx.work.workDataOf("user" to userRequested))
+                .build()
+        )
+    }
+
+    /** Picks up songs added to the server even when the app is not opened. */
+    fun scheduleLyricsIndex(context: Context) {
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            INDEX_DAILY, ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<LyricsIndexWorker>(24, TimeUnit.HOURS)
+                .setConstraints(constraints(wifiOnly = false))
                 .build()
         )
     }
 
     fun cancelAll(context: Context) {
         val work = WorkManager.getInstance(context)
-        listOf(PERIODIC, NOW, INDEX).forEach(work::cancelUniqueWork)
+        listOf(PERIODIC, NOW, INDEX, INDEX_DAILY).forEach(work::cancelUniqueWork)
     }
 }
 

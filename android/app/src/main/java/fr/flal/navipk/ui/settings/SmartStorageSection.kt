@@ -164,7 +164,7 @@ fun SmartStorageSection(preferences: PreferencesManager, onOpenDownloads: () -> 
                 Text(if (indexRequested) "Indexing lyrics in the background" else "Index lyrics for search", color = AccentBlue)
             }
             Text(
-                "Lyrics search covers saved lyrics. Indexing fetches lyrics from your server without downloading music.",
+                "Lyrics from your server are indexed automatically in the background. Lyrics search covers saved lyrics.",
                 color = TextSecondary, fontSize = 12.sp
             )
         }

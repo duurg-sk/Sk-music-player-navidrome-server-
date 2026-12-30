@@ -133,6 +133,7 @@ private fun startSmartFeatures(context: Context, preferences: PreferencesManager
     CacheManager.resumePendingDownloads()
     SmartWork.schedule(context, preferences)
     SmartWork.indexLyrics(context, userRequested = false)
+    SmartWork.scheduleLyricsIndex(context)
 }
 
 private data class NavTab(
