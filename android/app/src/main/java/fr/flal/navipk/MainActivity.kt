@@ -5,7 +5,6 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.platform.LocalWindowInfo
 import fr.flal.navipk.ui.player.settleSpring
 import android.content.Context
 import android.os.Bundle
@@ -166,7 +165,7 @@ fun NaviPKApp(preferencesManager: PreferencesManager) {
     // How far the player sits below the screen: 0 is open, 1 is hidden.
     val playerHidden = remember { Animatable(if (showFullPlayer) 0f else 1f) }
     var draggingPlayer by remember { mutableStateOf(false) }
-    val windowHeight by rememberUpdatedState(LocalWindowInfo.current.containerSize.height.toFloat().coerceAtLeast(1f))
+    val windowHeight by rememberUpdatedState(LocalContext.current.resources.displayMetrics.heightPixels.toFloat().coerceAtLeast(1f))
     LaunchedEffect(showFullPlayer, draggingPlayer) {
         if (draggingPlayer) return@LaunchedEffect
         if (showFullPlayer) playerHidden.animateTo(0f, settleSpring) else playerHidden.snapTo(1f)
