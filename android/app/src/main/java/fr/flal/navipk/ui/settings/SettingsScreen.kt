@@ -1,5 +1,8 @@
 package fr.flal.navipk.ui.settings
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
+import fr.flal.navipk.data.UiPrefs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +40,53 @@ import fr.flal.navipk.player.PlayerManager
 import fr.flal.navipk.ui.theme.*
 import kotlinx.coroutines.launch
 
+private val pages = listOf(
+    Triple("look", "Appearance", "Theme, colour, corners, text size"),
+    Triple("nav", "Navigation", "Choose and order bottom tabs"),
+    Triple("player", "Now Playing", "Artwork, buttons, lyrics size"),
+    Triple("gestures", "Gestures", "Taps and swipes on artwork"),
+    Triple("playback", "Playback", "Autoplay and queue"),
+    Triple("server", "Server and storage", "Connection, downloads, cache"),
+    Triple("account", "Account and about", "Sign out, version")
+)
+
+private val actions = listOf(
+    "none" to "Nothing", "lyrics" to "Lyrics", "queue" to "Queue", "close" to "Close player",
+    "play_pause" to "Play / pause", "next" to "Next song", "previous" to "Previous song",
+    "forward" to "Forward 10 s", "rewind" to "Back 10 s", "volume_up" to "Volume up",
+    "volume_down" to "Volume down", "sleep" to "Sleep timer"
+)
+
+private val onOff = listOf("on" to "On", "off" to "Off")
+
+@Composable
+private fun Choice(title: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    SettingsGroup {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEach { (value, label) ->
+                    FilterChip(selected = selected == value, onClick = { onSelect(value) }, label = { Text(label) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = TextSecondary, fontSize = 12.sp)
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
+    }
+}
+
 @Composable
 fun SettingsScreen(
     preferencesManager: PreferencesManager,
@@ -54,111 +104,70 @@ fun SettingsScreen(
     var autoQueueAllowed by remember { mutableStateOf(preferencesManager.isAutoQueueAdditionEnabled()) }
     var saveToPlaylistEnabled by remember { mutableStateOf(preferencesManager.isSaveToPlaylistEnabled()) }
     var lyricsTextSize by remember { mutableStateOf(preferencesManager.getLyricsTextSize()) }
-    var artworkTapAction by remember { mutableStateOf(preferencesManager.getArtworkTapAction()) }
-    var artworkStyle by remember { mutableStateOf(preferencesManager.getPlayerArtworkStyle()) }
+    var page by rememberSaveable { mutableStateOf("") }
+    BackHandler(enabled = page.isNotEmpty()) { page = "" }
 
+    key(page) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NearBlack)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
-            .padding(top = 10.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        modifier = Modifier.fillMaxSize().background(NearBlack)
+            .verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                "Your listening setup",
-                color = TextPrimary,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp
-            )
-            Text(
-                "Manage your music server and playback experience.",
-                color = TextSecondary,
-                fontSize = 13.sp
-            )
+        if (page.isNotEmpty()) {
+            TextButton(onClick = { page = "" }) { Text("\u2039 All settings", color = AccentBlue) }
+            Text(pages.first { it.first == page }.second, color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
-
-        SettingsSectionTitle(
-            title = "MUSIC SERVER",
-            subtitle = "Your connected library",
-            icon = Icons.Default.Cloud,
-            accent = AccentBlue
-        )
-        SettingsGroup {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(AccentBlue.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(23.dp))
-                    }
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("sk Music Cloud Server", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Connected as ${preferencesManager.getUsername()}", color = TextSecondary, fontSize = 12.sp)
-                    }
-                    Icon(Icons.Default.CheckCircle, contentDescription = "Configured", tint = AccentEmerald, modifier = Modifier.size(19.dp))
+        when (page) {
+            "" -> SettingsGroup {
+                pages.forEach { (id, title, subtitle) -> LinkRow(title, subtitle) { page = id } }
+            }
+            "look" -> {
+                Choice("Theme", listOf("dark" to "Dark", "light" to "Light"), if (ThemeMode.isLight) "light" else "dark") {
+                    preferencesManager.setThemeMode(it); ThemeMode.set(it)
                 }
-                Spacer(Modifier.height(16.dp))
-                Button(
-                    onClick = {
-                        isTestingConnection = true
-                        testResult = null
-                        scope.launch {
-                            val start = System.currentTimeMillis()
-                            try {
-                                val res = SubsonicClient.getApi().ping()
-                                val elapsed = System.currentTimeMillis() - start
-                                if (res.subsonicResponse.status == "ok") {
-                                    testSuccess = true
-                                    testResult = "Connected · ${elapsed} ms · Subsonic v${res.subsonicResponse.version}"
-                                } else {
-                                    testSuccess = false
-                                    testResult = "Server error: ${res.subsonicResponse.error?.message}"
-                                }
-                            } catch (e: Exception) {
-                                testSuccess = false
-                                val detail = e.localizedMessage ?: "Unknown error"
-                                testResult = "Connection failed: $detail"
-                            } finally {
-                                isTestingConnection = false
-                            }
+                Choice("Pure black (dark theme)", onOff, UiPrefs.amoled) { UiPrefs.amoled = it }
+                Choice("Accent colour", AccentPalette.presets.map { it to it.replaceFirstChar(Char::uppercase) }, UiPrefs.accent) {
+                    UiPrefs.accent = it; AccentPalette.apply(it)
+                }
+                Choice("Corners", listOf("8" to "Sharp", "16" to "Soft", "24" to "Round"), UiPrefs.corner) { UiPrefs.corner = it }
+                Choice("Text size", listOf("0.9" to "Small", "1.0" to "Normal", "1.15" to "Large"), UiPrefs.textScale) { UiPrefs.textScale = it }
+            }
+            "nav" -> {
+                val chosen = UiPrefs.tabs.split(",")
+                Text("Home stays first. Tap to add or remove, up to 5 tabs. New tabs go to the end.", color = TextSecondary, fontSize = 12.sp)
+                SettingsGroup {
+                    listOf("search", "favorites", "playlists", "downloads", "albums", "artists", "songs").forEach { route ->
+                        val at = chosen.indexOf(route)
+                        LinkRow(route.replaceFirstChar(Char::uppercase), if (at < 0) "Hidden" else "Position ${at + 1}") {
+                            if (at >= 0) UiPrefs.tabs = (chosen - route).joinToString(",")
+                            else if (chosen.size < 5) UiPrefs.tabs = (chosen + route).joinToString(",")
                         }
-                    },
-                    enabled = !isTestingConnection,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = NearBlack)
-                ) {
-                    if (isTestingConnection) {
-                        CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = NearBlack)
-                        Spacer(Modifier.width(9.dp))
-                    } else {
-                        Icon(Icons.Default.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(9.dp))
                     }
-                    Text(if (isTestingConnection) "Checking server…" else "Test connection", fontWeight = FontWeight.SemiBold)
                 }
-                if (testResult != null) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (testSuccess == true) AccentEmerald else AccentRose))
-                        Text(testResult!!, color = if (testSuccess == true) AccentEmerald else AccentRose, fontSize = 12.sp)
-                    }
+                Choice("Tab labels", onOff, UiPrefs.tabLabels) { UiPrefs.tabLabels = it }
+            }
+            "player" -> {
+                var shape by remember { mutableStateOf(preferencesManager.getPlayerArtworkStyle()) }
+                Choice("Artwork shape", listOf("rounded" to "Rounded", "square" to "Square", "circle" to "Circle"), shape) {
+                    shape = it; preferencesManager.setPlayerArtworkStyle(it)
+                }
+                Choice("Artwork size", listOf("0.8" to "Small", "0.9" to "Medium", "1.0" to "Large"), UiPrefs.artSize) { UiPrefs.artSize = it }
+                Choice("Album name", onOff, UiPrefs.showAlbum) { UiPrefs.showAlbum = it }
+                Choice("Shuffle and repeat buttons", onOff, UiPrefs.showModes) { UiPrefs.showModes = it }
+                Choice("Lyrics text size", listOf("small" to "Small", "medium" to "Medium", "large" to "Large"), lyricsTextSize) {
+                    lyricsTextSize = it; preferencesManager.setLyricsTextSize(it)
                 }
             }
-        }
-
-        SettingsSectionTitle(
-            title = "PLAYBACK EXPERIENCE",
-            subtitle = "Keep the music flowing",
-            icon = Icons.Default.AutoAwesome,
-            accent = AccentPurpleLight
-        )
+            "gestures" -> {
+                Choice("Tap", actions, UiPrefs.tap) { UiPrefs.tap = it }
+                Choice("Double tap", actions, UiPrefs.doubleTap) { UiPrefs.doubleTap = it }
+                Choice("Long press", actions, UiPrefs.longPress) { UiPrefs.longPress = it }
+                Choice("Swipe up", actions, UiPrefs.swipeUp) { UiPrefs.swipeUp = it }
+                Choice("Swipe down", actions, UiPrefs.swipeDown) { UiPrefs.swipeDown = it }
+                Choice("Swipe left", actions, UiPrefs.swipeLeft) { UiPrefs.swipeLeft = it }
+                Choice("Swipe right", actions, UiPrefs.swipeRight) { UiPrefs.swipeRight = it }
+            }
+            "playback" -> {
         SettingsGroup {
             SettingsToggleRow(
                 title = "Smart Autoplay",
@@ -230,119 +239,82 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSectionTitle(
-            title = "APPEARANCE",
-            subtitle = "Theme, artwork and lyrics",
-            icon = Icons.Default.AutoAwesome,
-            accent = AccentBlue
-        )
-        SettingsGroup {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Appearance", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("dark", "light").forEach { mode ->
-                        FilterChip(
-                            selected = ThemeMode.isLight == (mode == "light"),
-                            onClick = {
-                                preferencesManager.setThemeMode(mode)
-                                ThemeMode.set(mode)
-                            },
-                            label = { Text(mode.replaceFirstChar { it.uppercase() }) }
-                        )
-                    }
-                }
             }
-        }
+            "server" -> {
         SettingsGroup {
-            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Player display", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Lyrics text size", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("small", "medium", "large").forEach { size ->
-                        FilterChip(
-                            selected = lyricsTextSize == size,
-                            onClick = {
-                                lyricsTextSize = size
-                                preferencesManager.setLyricsTextSize(size)
-                            },
-                            label = { Text(size.replaceFirstChar { it.uppercase() }) }
-                        )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(AccentBlue.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = AccentBlue, modifier = Modifier.size(23.dp))
                     }
-                }
-                HorizontalDivider(color = SkCardBorder)
-                Text("Album artwork shape", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("rounded", "square", "circle").forEach { style ->
-                        FilterChip(
-                            selected = artworkStyle == style,
-                            onClick = {
-                                artworkStyle = style
-                                preferencesManager.setPlayerArtworkStyle(style)
-                            },
-                            label = { Text(style.replaceFirstChar { it.uppercase() }) }
-                        )
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("sk Music Cloud Server", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Connected as ${preferencesManager.getUsername()}", color = TextSecondary, fontSize = 12.sp)
                     }
+                    Icon(Icons.Default.CheckCircle, contentDescription = "Configured", tint = AccentEmerald, modifier = Modifier.size(19.dp))
                 }
-                HorizontalDivider(color = SkCardBorder)
-                Text("Tap album art", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("Choose what happens when you tap the artwork in Now Playing.", color = TextSecondary, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("lyrics" to "Show lyrics", "none" to "Do nothing").forEach { (action, label) ->
-                        FilterChip(
-                            selected = artworkTapAction == action,
-                            onClick = {
-                                artworkTapAction = action
-                                preferencesManager.setArtworkTapAction(action)
-                            },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-            }
-        }
-
-        SmartStorageSection(preferencesManager, onOpenDownloads)
-
-        SettingsSectionTitle(
-            title = "ACCOUNT",
-            subtitle = "Manage this device session",
-            icon = Icons.Default.ExitToApp,
-            accent = AccentRose
-        )
-        SettingsGroup {
-            Row(
-                modifier = Modifier.fillMaxWidth().clickable(onClick = onLogout).padding(horizontal = 18.dp, vertical = 17.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(AccentRose.copy(alpha = 0.13f)),
-                    contentAlignment = Alignment.Center
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        isTestingConnection = true
+                        testResult = null
+                        scope.launch {
+                            val start = System.currentTimeMillis()
+                            try {
+                                val res = SubsonicClient.getApi().ping()
+                                val elapsed = System.currentTimeMillis() - start
+                                if (res.subsonicResponse.status == "ok") {
+                                    testSuccess = true
+                                    testResult = "Connected · ${elapsed} ms · Subsonic v${res.subsonicResponse.version}"
+                                } else {
+                                    testSuccess = false
+                                    testResult = "Server error: ${res.subsonicResponse.error?.message}"
+                                }
+                            } catch (e: Exception) {
+                                testSuccess = false
+                                val detail = e.localizedMessage ?: "Unknown error"
+                                testResult = "Connection failed: $detail"
+                            } finally {
+                                isTestingConnection = false
+                            }
+                        }
+                    },
+                    enabled = !isTestingConnection,
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentBlue, contentColor = NearBlack)
                 ) {
-                    Icon(Icons.Default.ExitToApp, contentDescription = null, tint = AccentRose)
+                    if (isTestingConnection) {
+                        CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = NearBlack)
+                        Spacer(Modifier.width(9.dp))
+                    } else {
+                        Icon(Icons.Default.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(9.dp))
+                    }
+                    Text(if (isTestingConnection) "Checking server…" else "Test connection", fontWeight = FontWeight.SemiBold)
                 }
-                Spacer(Modifier.width(13.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("Sign out", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Disconnect this account from NaviPK", color = TextSecondary, fontSize = 12.sp)
+                if (testResult != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (testSuccess == true) AccentEmerald else AccentRose))
+                        Text(testResult!!, color = if (testSuccess == true) AccentEmerald else AccentRose, fontSize = 12.sp)
+                    }
                 }
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = TextMuted)
             }
         }
 
-        Text(
-            "Version ${fr.flal.navipk.BuildConfig.VERSION_NAME} (${fr.flal.navipk.BuildConfig.VERSION_CODE})",
-            fontSize = 12.sp,
-            color = TextSecondary,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-        Text(
-            "NaviPK  ·  Powered by Navidrome and YouTube Music Autoplay",
-            fontSize = 11.sp,
-            color = TextMuted,
-            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
+                SmartStorageSection(preferencesManager, onOpenDownloads)
+            }
+            "account" -> {
+                SettingsGroup { LinkRow("Sign out", "Disconnect this account", onLogout) }
+                Text("Version ${fr.flal.navipk.BuildConfig.VERSION_NAME} (${fr.flal.navipk.BuildConfig.VERSION_CODE})", color = TextSecondary, fontSize = 12.sp)
+            }
+        }
+    }
     }
 }
 
@@ -372,9 +344,9 @@ internal fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(UiPrefs.corner.toInt().dp))
             .background(SurfaceDark)
-            .border(1.dp, SkCardBorder, RoundedCornerShape(24.dp)),
+            .border(1.dp, SkCardBorder, RoundedCornerShape(UiPrefs.corner.toInt().dp)),
         content = content
     )
 }

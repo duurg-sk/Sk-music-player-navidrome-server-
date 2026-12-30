@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import fr.flal.navipk.data.UiPrefs
 
 object ThemeMode {
     var isLight by mutableStateOf(false)
@@ -15,9 +16,10 @@ object ThemeMode {
 private fun tone(dark: Long, light: Long): Color =
     Color(if (ThemeMode.isLight) light else dark)
 
-val NearBlack get() = tone(0xFF100B1B, 0xFFF2EDF9)
-val SkNavBg get() = tone(0xFF171020, 0xFFEEE6F7)
-val SurfaceDark get() = tone(0xFF1C1429, 0xFFFFFBFF)
+private val pureBlack get() = UiPrefs.amoled == "on" && !ThemeMode.isLight
+val NearBlack get() = if (pureBlack) Color.Black else tone(0xFF100B1B, 0xFFF2EDF9)
+val SkNavBg get() = if (pureBlack) Color.Black else tone(0xFF171020, 0xFFEEE6F7)
+val SurfaceDark get() = if (pureBlack) Color(0xFF0C0C0F) else tone(0xFF1C1429, 0xFFFFFBFF)
 val SurfaceVariantDark get() = tone(0xFF251A35, 0xFFE9DFF6)
 val CardDark get() = tone(0xFF30213F, 0xFFE5D9F3)
 val SkCardBorder get() = tone(0x1FFFFFFF, 0x24281739)
@@ -32,10 +34,12 @@ val AccentBlue get() = if (ThemeMode.isLight) lerp(accent, Color(0xFF30115C), 0.
 val AccentBlueDark get() = accentDark
 
 object AccentPalette {
-    val presets = listOf("lime", "blue", "violet", "rose")
+    val presets = listOf("violet", "blue", "teal", "lime", "amber", "rose")
     fun apply(preset: String) {
         val colors = when (preset) {
             "blue" -> Color(0xFF79B8FF) to Color(0xFF285F99)
+            "teal" -> Color(0xFF6EE7D8) to Color(0xFF1F6F68)
+            "amber" -> Color(0xFFFFC36B) to Color(0xFF8A5A10)
             "lime" -> Color(0xFFC4F078) to Color(0xFF477A43)
             "rose" -> Color(0xFFFF9FB2) to Color(0xFFA84562)
             else -> Color(0xFFB696FF) to Color(0xFF6652A8)

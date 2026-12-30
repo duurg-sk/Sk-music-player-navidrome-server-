@@ -9,14 +9,16 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
+import fr.flal.navipk.data.UiPrefs
 
-private val NaviPKShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
-)
+private fun skShapes(): Shapes {
+    val c = UiPrefs.corner.toInt()
+    fun shape(f: Float) = RoundedCornerShape((c * f).dp)
+    return Shapes(shape(0.33f), shape(0.5f), shape(0.67f), shape(0.92f), shape(1.17f))
+}
 
 private fun skDarkScheme(): ColorScheme = darkColorScheme(
     primary = AccentBlue,
@@ -51,6 +53,9 @@ fun NaviPKTheme(
     seedColor: Color? = null,
     content: @Composable () -> Unit
 ) {
+    val density = LocalDensity.current
+    val scaled = Density(density.density, density.fontScale * UiPrefs.textScale.toFloat())
+    CompositionLocalProvider(LocalDensity provides scaled) {
     MaterialTheme(
         colorScheme = if (ThemeMode.isLight) lightColorScheme(
             primary = AccentBlue,
@@ -74,7 +79,8 @@ fun NaviPKTheme(
             error = AccentRose
         ) else skDarkScheme(),
         typography = NaviPKTypography,
-        shapes = NaviPKShapes,
+        shapes = skShapes(),
         content = content
     )
+    }
 }
